@@ -44,8 +44,8 @@ static volatile uint8_t  led_act_lit   = 0u;
  * @brief  取 APB1 定时器时钟频率（Hz）。
  * @return TIM2 的实际输入时钟。
  * @note   与 STM32F1（WCH 照抄的那套时钟树）一致：只要 APB1 预分频不是 1，
- *         APB1 上定时器的时钟就是 PCLK1 的 **2 倍**。本板 PPRE1=/2、HCLK=192 MHz，
- *         PCLK1 是 96 MHz 而 TIM2 实际拿 192 MHz。这里若按 PCLK1 算，
+ *         APB1 上定时器的时钟就是 PCLK1 的 **2 倍**。本板 PPRE1=/2、HCLK=216 MHz，
+ *         PCLK1 是 108 MHz 而 TIM2 实际拿 216 MHz。这里若按 PCLK1 算，
  *         每个 ACT 保持时间都会变成两倍长。
  */
 static uint32_t apb1_timer_hz(void)

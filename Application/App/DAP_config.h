@@ -279,9 +279,9 @@ __STATIC_INLINE uint8_t DAP_GetTargetBoardNameString(char *str)    { (void)str; 
  * `python tools/dap_probe_test.py` 会把它打出来。调试期连烧几个 bin 之后，
  * 没有版本号根本分不清在跑哪个 —— 这一轮就是靠它才敢下判断。
  *
- *   默认          "1.1.4"    正式构建（热路径 -O2 + 写相打包提前 + LTO）
- *   FW_VER_TAG_B  "1.1.3b"   对照构建（idle 切换优化也关，等价 v1.0.2 收尾）
- *   FW_VER_TAG_P  "1.1.4p"   打点构建（`-DSWD_PROFILE=1`，用来量每笔传输的分段耗时）
+ *   默认          "1.3.0"    正式构建（216 MHz / 全 GPIO 汇编引擎）
+ *   FW_VER_TAG_B  "1.1.0b"   历史对照构建
+ *   SWD_HYBRID_SPI_DATA=1 "1.3.0h" 混合 SPI+DMA 实验（独立分支）
  */
 #if defined(FW_VER_TAG_B) && (FW_VER_TAG_B != 0)
 #define DAP_FW_VERSION_STR  "1.1.0b"

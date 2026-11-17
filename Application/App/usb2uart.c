@@ -23,7 +23,7 @@
  * DMA 请求映射（CH32V30x 与 STM32F1 同表）：
  *   USART1_TX -> DMA1 Channel4        USART1_RX -> DMA1 Channel5
  *
- * 时钟域：USART1 挂在 **APB2（PCLK2 = 192 MHz）**，16 倍过采样下波特率上限
+ * 时钟域：USART1 挂在 **APB2（PCLK2 = 216 MHz）**，16 倍过采样下波特率上限
  * 为 **PCLK2/16 = 12 Mbps**（原来是 APB1 上的 USART3，上限只有 4.5 Mbps）。
  * 引脚走 USART1 的第 3 组重映射：**PB15 = USART1_TX、PA8 = USART1_RX**
  * （USART1_RM = 0 且 USART1_RM1 = 1，见 usb2uart_init()）。
@@ -296,13 +296,13 @@ static void uart_config(uint32_t baud)
     USART_Init(USART1, &uart);
 
     /* [HS-DAPLink] BRR 自己再写一遍：SPL 的 USART_Init 在小分频比处会把
-     * 小数部分截断。192 MHz 下请求 9 Mbps 时 pclk/(16*baud) = 1.33，
+     * 小数部分截断。216 MHz 下请求 9 Mbps 时 pclk/(16*baud) = 1.5，
      * 被截成 1 -> 实际跑 12 Mbps（+33% 误差），接真目标全是乱码。
      *
      * 16 倍过采样（OVER8=0）下波特率 = PCLK2 / (16 * BRR)，而寄存器里的 BRR
      * 本身就是"以 1/16 为单位的 12 位定点数"，所以直接写
      *     BRR = round(PCLK2 / baud)
-     * 就是带 4 位小数的最优值。9 Mbps @192 MHz -> 21 -> 9.14 Mbps（+1.6%）。 */
+     * 就是带 4 位小数的最优值。9 Mbps @216 MHz -> 24 -> 9.0 Mbps（0%）。 */
     {
         uint32_t pclk2 = uart_pclk2_hz();
         uint32_t brr   = (pclk2 + (baud / 2u)) / baud;

@@ -2,26 +2,26 @@
 
 简体中文 | [English](README_EN.md)
 
-基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 192 MHz**，USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
+基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 216 MHz**（12 MHz HSE × 18），USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
 
-当前版本 **v1.2.0**（`DAP_Info` 上报 `1.2.0`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
+当前版本 **v1.3.0**（`DAP_Info` 上报 `1.3.0`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
 
 ## 实测性能
 
 | 项目 | OpenOCD 0.12.0-7 | pyOCD 0.44.1 |
 | --- | --- | --- |
-| SWD 写，24 MHz 请求，16 KiB 块 | **1202 KiB/s** | **1311 KiB/s** |
-| SWD 读，24 MHz 请求，16 KiB 块 | **1034 KiB/s** | **871 KiB/s** |
-| SWD 写 / 读，12 MHz 请求 | 859 / 711 KiB/s | 846 / 634 KiB/s |
-| SWD 写 / 读，4 MHz 请求 | 338 / 316 KiB/s | 325 / 292 KiB/s |
-| SWD 写 / 读，48 / 96 MHz 请求＊ | 1204 / 1033 KiB/s | 1311 / 869 KiB/s |
-| SWD 块读 / 块写（DAP_Transfer 口径，24 MHz，1 KiB） | — | 694 / 720 KB/s |
+| SWD 写，24 MHz 请求，16 KiB 块 | **1230 KiB/s** | **1260 KiB/s** |
+| SWD 读，24 MHz 请求，16 KiB 块 | **1156 KiB/s** | **976 KiB/s** |
+| SWD 写 / 读，12 MHz 请求 | 968 / 803 KiB/s | 959 / 698 KiB/s |
+| SWD 写 / 读，4 MHz 请求 | 331 / 306 KiB/s | 316 / 280 KiB/s |
+| SWD 写 / 读，48 / 96 MHz 请求＊ | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
+| SWD 块读 / 块写（DAP_Transfer 口径，24 MHz，1 KiB） | — | 734 / 729 KB/s |
 | CDC 串口，12 Mbps | — | **1.13 MiB/s，1 MiB 回环零丢字节** |
 | JTAG，请求时钟最高 11 MHz | 实测 TCK ≈ 4.2 MHz（随接线变化），F103 上 AP 读 460 / 写 435 KB/s | — |
 
-同一目标、同一工具下对比 v1.1.0 的 SPI 引擎（pyOCD，16 KiB）：24 MHz 读 722 → **871**、写 892 → **1311** KiB/s；12 MHz 读 550 → **634**、写 648 → **846**；4 MHz 读 214 → **292**、写 227 → **325**。
+同一目标、同一工具下对比旧固件（v1.1.0，192 MHz，SPI 引擎；pyOCD，16 KiB）：24 MHz 读 722 → **976**、写 892 → **1260** KiB/s；12 MHz 读 550 → **698**、写 648 → **959**；4 MHz 读 214 → **280**、写 227 → **316**。
 
-＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。
+＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
 
 ## 特性
 
