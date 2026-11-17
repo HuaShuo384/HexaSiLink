@@ -26,7 +26,7 @@
 #define __Vendor_SysTickConfig    0 /* Set to 1 if different SysTick Config is used */	 
 	 
 #ifndef HSE_VALUE
-#define HSE_VALUE    ((uint32_t)16000000) /* Value of the External oscillator in Hz */
+#define HSE_VALUE    ((uint32_t)12000000) /* Value of the External oscillator in Hz */
 #endif
 
 /* In the following line adjust the External High Speed oscillator (HSE) Startup Timeout value */

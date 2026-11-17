@@ -54,7 +54,7 @@ def fixed(text, size):
 
 
 def build_header(app_len, app_crc, ver, when=None,
-                 desc="CMSIS-DAP v2 HS 192M", hwver="v1.0"):
+                 desc="CMSIS-DAP v2 HS 216M", hwver="v1.0"):
     if when is None:
         when = datetime.now().strftime("%Y/%m/%d %H:%M:%S")
     hdr = struct.pack(

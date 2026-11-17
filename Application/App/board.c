@@ -84,13 +84,13 @@ void board_target_reset(int assert)
  */
 void usb_dc_low_level_init(void)
 {
-    /* USBHS PLL: HSE 16 MHz -> 8 MHz reference -> 480 MHz PHY clock,
-     * core clock divided by 2 (the sequence used by the WCH EVT).
+    /* USBHS PLL: HSE 12 MHz -> 4 MHz reference -> 480 MHz PHY clock,
+     * core clock divided by 3 (the sequence used by akaLinkCompact on 12 MHz).
      * 换晶振时这一行必须跟着改：RCC_USBHSPLLCKREFCLK_* 只接受 3/4/5/8 MHz。 */
     RCC_USBCLK48MConfig(RCC_USBCLK48MCLKSource_USBPHY);
     RCC_USBHSPLLCLKConfig(RCC_HSBHSPLLCLKSource_HSE);
-    RCC_USBHSConfig(RCC_USBPLL_Div2);
-    RCC_USBHSPLLCKREFCLKConfig(RCC_USBHSPLLCKREFCLK_8M);
+    RCC_USBHSConfig(RCC_USBPLL_Div3);
+    RCC_USBHSPLLCKREFCLKConfig(RCC_USBHSPLLCKREFCLK_4M);
     RCC_USBHSPHYPLLALIVEcmd(ENABLE);
 
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_USBHS, ENABLE);

@@ -6,7 +6,7 @@
  *
  * CMSIS-DAP Configuration for CH32V305GBU6 High-Speed DAPLink
  *
- * Target : WCH CH32V305GBU6 (RV32IMAC, **192 MHz 超频**（16 MHz HSE × 12）, USBHS 480 Mbps)
+ * Target : WCH CH32V305GBU6 (RV32IMAC, **216 MHz 超频**（12 MHz HSE × 18）, USBHS 480 Mbps)
  * Stack  : CherryUSB (port/ch32/legacy/ch32hs) + CherryDAP (DAPLink core)
  *
  * Pin map (2026-11 1T45 revision, see 新版硬件信息.txt)
@@ -59,7 +59,7 @@
 /* ======================================================================= */
 
 /// Processor clock of the MCU used in the Debug Unit (Hz).
-#define CPU_CLOCK               192000000U
+#define CPU_CLOCK               216000000U
 
 /// Processor cycles required for one I/O port write.
 #define IO_PORT_WRITE_CYCLES    2U
@@ -286,7 +286,7 @@ __STATIC_INLINE uint8_t DAP_GetTargetBoardNameString(char *str)    { (void)str; 
 #if defined(FW_VER_TAG_B) && (FW_VER_TAG_B != 0)
 #define DAP_FW_VERSION_STR  "1.1.0b"
 #else
-#define DAP_FW_VERSION_STR  "1.2.0"
+#define DAP_FW_VERSION_STR  "1.3.0"
 #endif
 
 __STATIC_INLINE uint8_t DAP_GetProductFirmwareVersionString(char *str)
