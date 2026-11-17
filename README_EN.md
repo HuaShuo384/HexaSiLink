@@ -16,7 +16,7 @@ Current version **v1.3.0** (`DAP_Info` reports `1.3.0`), VID:PID = `0x0D28:0x020
 | SWD write / read, 4 MHz request | 331 / 306 KiB/s | 316 / 280 KiB/s |
 | SWD write / read, 48 / 96 MHz request＊ | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
 | SWD block read / block write (DAP_Transfer, 24 MHz, 1 KiB) | — | 734 / 729 KB/s |
-| CDC serial, 12 Mbps | — | **1.13 MiB/s, 1 MiB loopback with zero byte loss** |
+| CDC serial, 13.5 Mbps (USART1 limit) | — | **1.28 MiB/s = 99.5% of line rate, 1 MiB x3 loopback with zero byte loss** |
 | JTAG, request clock up to 11 MHz | measured TCK ≈ 4.2 MHz (varies with wiring), AP read 460 / write 435 KB/s on F103 | — |
 
 Same target and tool, against the old firmware (v1.1.0, 192 MHz, SPI engine; pyOCD, 16 KiB): 24 MHz read 722 → **976**, write 892 → **1260** KiB/s; 12 MHz read 550 → **698**, write 648 → **959**; 4 MHz read 214 → **280**, write 227 → **316**.
@@ -60,7 +60,7 @@ Short TDI to GND at power-up (or run `python tools/dfu_enter.py`), drag `build/a
 ```
 python tools/swd_test.py --bench                      # SWD: max tier + 50-round average
 python tools/jtag_test.py --ir 4,5 --index 0 --bench  # JTAG: IDCODE + read throughput
-python tools/cdc_test.py --echo                       # CDC: 12 Mbps 1 MiB loopback
+python tools/cdc_test.py --echo --baud 13500000      # CDC: 13.5 Mbps 1 MiB loopback
 ```
 
 ## Firmware Upgrade (U-Disk)

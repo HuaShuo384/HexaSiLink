@@ -10,8 +10,8 @@
  * Direction naming note: the board header silkscreen names the pins by signal
  * direction ("RXD"/"TXD"), while the MCU pin names are the USART alternate
  * functions: PB15 = USART1_TX (drives the target's RX), PA8 = USART1_RX.
- * USART1 sits on APB2 (PCLK2 = 144 MHz), so 16x oversampling allows up to
- * PCLK2/16 = 9 Mbps.
+ * USART1 sits on APB2 (PCLK2 = 216 MHz), so 16x oversampling allows up to
+ * PCLK2/16 = 13.5 Mbps.
  *
  * Buffering uses CherryRB ring buffers (chry_ringbuffer): one per direction,
  * single producer / single consumer, so no locking is needed between the main

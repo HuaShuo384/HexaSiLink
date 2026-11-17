@@ -16,7 +16,7 @@
 | SWD 写 / 读，4 MHz 请求 | 331 / 306 KiB/s | 316 / 280 KiB/s |
 | SWD 写 / 读，48 / 96 MHz 请求＊ | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
 | SWD 块读 / 块写（DAP_Transfer 口径，24 MHz，1 KiB） | — | 734 / 729 KB/s |
-| CDC 串口，12 Mbps | — | **1.13 MiB/s，1 MiB 回环零丢字节** |
+| CDC 串口，13.5 Mbps（USART1 上限） | — | **1.28 MiB/s = 线速 99.5%，1 MiB ×3 回环零丢字节** |
 | JTAG，请求时钟最高 11 MHz | 实测 TCK ≈ 4.2 MHz（随接线变化），F103 上 AP 读 460 / 写 435 KB/s | — |
 
 同一目标、同一工具下对比旧固件（v1.1.0，192 MHz，SPI 引擎；pyOCD，16 KiB）：24 MHz 读 722 → **976**、写 892 → **1260** KiB/s；12 MHz 读 550 → **698**、写 648 → **959**；4 MHz 读 214 → **280**、写 227 → **316**。
@@ -60,7 +60,7 @@ TDI↔GND 短接上电（或运行 `python tools/dfu_enter.py`），把 `build/a
 ```
 python tools/swd_test.py --bench                      # SWD：最高档 + 50 轮平均读写
 python tools/jtag_test.py --ir 4,5 --index 0 --bench  # JTAG：IDCODE + 读吞吐
-python tools/cdc_test.py --echo                       # CDC：12 Mbps 1 MiB 回环
+python tools/cdc_test.py --echo --baud 13500000      # CDC：13.5 Mbps 1 MiB 回环
 ```
 
 
