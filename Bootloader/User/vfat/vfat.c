@@ -1,0 +1,396 @@
+/**
+ * @file    vfat.c
+ * @brief   微型 FAT12 卷 + 镜像流式写入。
+ *
+ * 元数据（引导扇区、FAT、根目录）是常量，不随运行变化；只有 INFO.TXT 的
+ * 内容在启动时按当前镜像状态生成。数据区按 LBA 直接映射到 flash，任何
+ * 2 KB 块都可以单独重写（先擦 8 页再写 8 页），因此主机重发或乱序都不影响。
+ *
+ * 完成判定不看 FAT / 目录项：镜像头自带长度和 CRC32，只要头部覆盖到的块
+ * 全部到齐且 CRC 匹配就算成功。拖入非固件文件时头部 magic 不匹配，整盘
+ * 拒收，flash 一个字节都不会动。
+ */
+
+#include "vfat.h"
+#include "bl.h"
+#include "ch32v30x_flash.h"
+#include <string.h>
+
+#define SEC_SZ          VFAT_SECTOR_SIZE
+#define SEC_COUNT       VFAT_SECTOR_COUNT
+#define ROOT_LBA        3u
+#define DATA_LBA        5u      /* 簇 2（INFO.TXT）所在 LBA */
+#define INFO_LBA        5u
+#define FW_FIRST_LBA    6u      /* 簇 3 所在 LBA（无 SVI 时文件的默认起点） */
+#define FW_BLOCKS       56u
+#define FW_CAPACITY     (FW_BLOCKS * SEC_SZ)    /* 0x1C000，即 0x4000..0x1FFFF */
+#define INFO_SIZE       512u
+
+/* 引导扇区：2048 B/扇区、1 扇区/簇、保留 1、2 个 FAT、根目录 128 项、
+ * 总扇区 62、FAT 每份 1 扇区。FAT 类型 FAT12（簇数 57 < 4085）。 */
+static const uint8_t g_vfat_boot[512] = {
+    0xEB, 0x3C, 0x90, 0x4D, 0x53, 0x44, 0x4F, 0x53, 0x35, 0x2E, 0x30, 0x00, 0x08, 0x01, 0x01, 0x00,
+    0x02, 0x80, 0x00, 0x3E, 0x00, 0xF8, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x29, 0x17, 0x11, 0x26, 0x20, 0x48, 0x53, 0x44, 0x41, 0x50,
+    0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x46, 0x41, 0x54, 0x31, 0x32, 0x20, 0x20, 0x20, 0xEB, 0xFE,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0xAA,
+};
+
+/* FAT12，簇 0..58：簇 0/1 保留，簇 2 = INFO.TXT 已分配，簇 3..58 空闲 */
+static const uint8_t g_vfat_fat[128] = {
+    0xF8, 0xFF, 0xFF, 0xFF, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+};
+
+/* 根目录前两项：卷标 + INFO.TXT（只读，簇 2，512 B） */
+static const uint8_t g_vfat_root[64] = {
+    0x48, 0x53, 0x44, 0x41, 0x50, 0x20, 0x20, 0x20, 0x20, 0x20, 0x20, 0x08, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x49, 0x4E, 0x46, 0x4F, 0x20, 0x20, 0x20, 0x20, 0x54, 0x58, 0x54, 0x21, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x02, 0x00, 0x00,
+};
+
+static uint8_t  s_info[INFO_SIZE];
+static uint8_t  s_st;           /* 0 = 空闲；1 = 正在接收 */
+static uint8_t  s_ok;           /* 1 = 全部块到齐且 CRC 通过 */
+static uint8_t  s_dirty;        /* 自上次查询以来写过数据 */
+static uint32_t s_img_len;
+static uint32_t s_img_crc;
+static uint32_t s_need_blocks;
+static uint64_t s_written;      /* 块位图，bit n = 相对文件起点第 n 块已写 */
+static uint32_t s_base_lba = FW_FIRST_LBA;   /* 拖入文件首簇对应的 LBA */
+static uint8_t  s_base_known;   /* 目录项或镜像头已经确定了 s_base_lba */
+
+static uint32_t crc32_flash(uint32_t addr, uint32_t len)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    const uint8_t *p = (const uint8_t *)addr;
+
+    while (len--) {
+        crc ^= *p++;
+        for (uint8_t i = 0; i < 8; i++) {
+            crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+    }
+    return ~crc;
+}
+
+/* 擦写窗口内把 HCLK 从 192 MHz 降到 96 MHz。
+ * FLASH_ProgramPage_Fast 的访问时钟是 HCLK/2，192 MHz 下 96 MHz 会让写缓冲
+ * 一直等不到 WR_BSY 清零（实测 STATR 卡死）；96 MHz 时访问时钟 48 MHz，
+ * 与 akaLink 的 Bootloader 相同。USB 只在 192 MHz 下工作，所以只在擦写这几
+ * 毫秒降频，完成后立刻恢复（USB PHY 时钟来自独立 PLL，不受影响）。 */
+static void flash_program_block(uint32_t addr, const uint8_t *buf)
+{
+    uint32_t i;
+
+    /* 擦写全程关中断：快速编程期间 CPU 若被中断打断，会从正在编程的同一
+     * bank 取指，flash 控制器停不下来（实测 STATR.WR_BSY 卡死）。
+     * akaLink 是在 USB 中断里写 flash，同优先级中断进不来，所以没有这个问题。 */
+    __disable_irq();
+
+    RCC->CFGR0 = (RCC->CFGR0 & ~RCC_HPRE) | RCC_HPRE_DIV2;
+    while ((RCC->CFGR0 & RCC_HPRE) != RCC_HPRE_DIV2) {
+    }
+
+    /* 关键：flash 控制器的 ADDR 必须用 0x08000000 基址（WCH MSC U 盘例程
+     * `address |= 0x08000000`，akaLink 也是 0x08004000）。传裸偏移会静默
+     * 不执行擦写（无 EOP、内容不变）。擦一页立刻编程一页，与官方例程一致。 */
+    uint32_t fa = addr | 0x08000000u;
+
+    FLASH_Unlock_Fast();
+    FLASH_Access_Clock_Cfg(FLASH_Access_SYSTEM_HALF);
+    for (i = 0; i < SEC_SZ; i += 256u) {
+        FLASH_ErasePage_Fast(fa + i);
+        FLASH_ProgramPage_Fast(fa + i, (uint32_t *)(buf + i));
+    }
+    FLASH_Lock_Fast();
+
+    RCC->CFGR0 = (RCC->CFGR0 & ~RCC_HPRE) | RCC_HPRE_DIV1;
+    while ((RCC->CFGR0 & RCC_HPRE) != RCC_HPRE_DIV1) {
+    }
+
+    __enable_irq();
+}
+
+/* 当前 flash 里的镜像是否完整（与本次传输状态无关，用于 INFO.TXT） */
+static uint8_t current_image_ok(void)
+{
+    const bl_header_t *h = (const bl_header_t *)BL_APP_HEADER_ADDR;
+
+    if (h->magic != BL_IMG_MAGIC || h->hdr_ver != BL_IMG_HDR_VER ||
+        h->img_len == 0u || h->img_len > BL_APP_MAX_SIZE) {
+        return 0u;
+    }
+    return crc32_flash(BL_APP_START_ADDR, h->img_len) == h->img_crc ? 1u : 0u;
+}
+
+static uint8_t image_verify(void)
+{
+    uint64_t mask;
+
+    if (s_st == 0u || s_img_len == 0u) {
+        return 0u;
+    }
+    mask = (s_need_blocks >= 64u) ? ~0ull : ((1ull << s_need_blocks) - 1ull);
+    if ((s_written & mask) != mask) {
+        return 0u;
+    }
+    return crc32_flash(BL_APP_START_ADDR, s_img_len) == s_img_crc ? 1u : 0u;
+}
+
+/* ---------------- INFO.TXT ---------------- */
+
+static char *fmt_put(char *p, const char *s)
+{
+    while (*s != '\0') {
+        *p++ = *s++;
+    }
+    return p;
+}
+
+static char *fmt_u32hex(char *p, uint32_t v)
+{
+    static const char hx[] = "0123456789ABCDEF";
+    for (int i = 28; i >= 0; i -= 4) {
+        *p++ = hx[(v >> i) & 0xFu];
+    }
+    return p;
+}
+
+static char *fmt_str8(char *p, const char *s)
+{
+    uint8_t n;
+
+    for (n = 0; n < 8u && s[n] != '\0'; n++) {
+        *p++ = s[n];
+    }
+    return p;
+}
+
+
+void vfat_init(void)
+{
+    const bl_header_t *h = (const bl_header_t *)BL_APP_HEADER_ADDR;
+    char *p = (char *)s_info;
+    uint32_t uid;
+
+    memset(s_info, 0, sizeof(s_info));
+
+    p = fmt_put(p, "SN:");
+    for (uint32_t i = 0; i < 3u; i++) {
+        uid = *(const uint32_t *)(0x1FFFF7E8u + i * 4u);
+        p = fmt_u32hex(p, uid);
+    }
+    p = fmt_put(p, "\r\nModel:HexaSiLink CMSIS-DAP\r\nBLVER:" BL_VER_STR
+                   "\r\nHWVER:" BL_HW_VER_STR "\r\nFWVER:");
+
+    if (h->magic == BL_IMG_MAGIC && h->img_len > 0u && h->img_len <= BL_APP_MAX_SIZE) {
+        p = fmt_str8(p, h->fw_ver);
+    } else {
+        p = fmt_put(p, "unknown");
+    }
+
+    p = fmt_put(p, "\r\nCRC32 Check:");
+    p = fmt_put(p, current_image_ok() ? "pass" : "fail");
+    p = fmt_put(p, "\r\nDrag HexaSiLink DFU .bin into this drive to upgrade.\r\n");
+    (void)p;
+}
+
+/* ---------------- 根目录解析 ---------------- */
+
+/* 文件不一定从簇 3 开始：Windows 会在卷上自动创建 System Volume Information，
+ * 先占掉一个簇。这里按主机写下来的根目录项取"固件文件的首簇"，
+ * 数据块按 (lba - 首簇对应 LBA) 映射，仍然与写入顺序无关。 */
+static void root_dir_update(const uint8_t *buf)
+{
+    uint32_t i;
+
+    for (i = 0; i < SEC_SZ; i += 32u) {
+        const uint8_t *e = buf + i;
+        uint32_t start;
+        uint32_t size;
+
+        if (e[0] == 0x00u) {
+            break;                              /* 目录结束 */
+        }
+        if (e[0] == 0xE5u) {
+            continue;                           /* 已删除 */
+        }
+        if (e[11] == 0x0Fu) {
+            continue;                           /* 长文件名项 */
+        }
+        if (e[11] & 0x18u) {
+            continue;                           /* 卷标 / 子目录（SVI） */
+        }
+        if (memcmp(e, "INFO    TXT", 11) == 0u) {
+            continue;
+        }
+
+        start = (uint32_t)e[26] | ((uint32_t)e[27] << 8) |
+                ((uint32_t)e[20] << 16) | ((uint32_t)e[21] << 24);
+        size = (uint32_t)e[28] | ((uint32_t)e[29] << 8) |
+               ((uint32_t)e[30] << 16) | ((uint32_t)e[31] << 24);
+
+        /* 文件刚创建时大小还是 0、但首簇已经分配；大小在关闭文件时才写回，
+         * 所以这里不能要求 size != 0。 */
+        if (start < 3u || start > 58u || size > FW_CAPACITY) {
+            continue;
+        }
+
+        {
+            uint32_t base = DATA_LBA + (start - 2u);
+
+            if (base != s_base_lba) {
+                /* 换了文件（首簇不同）：重新开始计数 */
+                s_st = 0;
+                s_ok = 0;
+                s_written = 0;
+                s_dirty = 0;
+                s_base_lba = base;
+            }
+            s_base_known = 1;
+        }
+        return;
+    }
+}
+
+static int image_header_valid(const uint8_t *buf)
+{
+    const bl_header_t *h = (const bl_header_t *)buf;
+
+    if (h->magic != BL_IMG_MAGIC || h->hdr_ver != BL_IMG_HDR_VER ||
+        h->img_len == 0u || h->img_len > BL_APP_MAX_SIZE) {
+        return 0;
+    }
+    return (0x100u + h->img_len + SEC_SZ - 1u) / SEC_SZ <= FW_BLOCKS;
+}
+
+/* ---------------- MSC 回调 ---------------- */
+
+uint32_t vfat_read(uint32_t lba, uint8_t *buf, uint32_t len)
+{
+    if (len > SEC_SZ) {
+        len = SEC_SZ;
+    }
+    memset(buf, 0, SEC_SZ);
+
+    switch (lba) {
+    case 0u:
+        memcpy(buf, g_vfat_boot, sizeof(g_vfat_boot));
+        break;
+    case 1u:
+    case 2u:
+        memcpy(buf, g_vfat_fat, sizeof(g_vfat_fat));
+        break;
+    case ROOT_LBA:
+        memcpy(buf, g_vfat_root, sizeof(g_vfat_root));
+        break;
+    case INFO_LBA:
+        memcpy(buf, s_info, INFO_SIZE);
+        break;
+    default:
+        if (lba >= FW_FIRST_LBA && lba < SEC_COUNT) {
+            uint32_t addr = BL_APP_HEADER_ADDR + (lba - FW_FIRST_LBA) * SEC_SZ;
+            memcpy(buf, (const void *)addr, SEC_SZ);
+        }
+        break;
+    }
+    (void)len;
+    return SEC_SZ;
+}
+
+uint32_t vfat_write(uint32_t lba, uint8_t *buf, uint32_t len)
+{
+    uint32_t blk;
+
+    if (len != SEC_SZ || lba >= SEC_COUNT) {
+        return SEC_SZ;                       /* 元数据、越界：只读 */
+    }
+    if (lba == ROOT_LBA || lba == ROOT_LBA + 1u) {
+        root_dir_update(buf);                /* 记下固件文件的首簇 */
+        return SEC_SZ;
+    }
+
+    if (s_st == 0u) {
+        const bl_header_t *h = (const bl_header_t *)buf;
+
+        /* 没开始接收时，这一块必须就是镜像头；目录项还没落盘时，
+         * 就以头部所在块作为文件起点（自识别，不依赖主机写目录的时机）。 */
+        if (!image_header_valid(buf)) {
+            return SEC_SZ;                   /* 不是固件镜像：整盘拒收 */
+        }
+        if (!s_base_known) {
+            s_base_lba = lba;
+            s_base_known = 1;
+        }
+        if (lba != s_base_lba) {
+            return SEC_SZ;                   /* 目录项给的首簇与头部位置不符 */
+        }
+        s_img_len = h->img_len;
+        s_img_crc = h->img_crc;
+        s_need_blocks = (0x100u + s_img_len + SEC_SZ - 1u) / SEC_SZ;
+        s_written = 0;
+        s_ok = 0;
+        s_st = 1u;
+    }
+
+    if (lba < s_base_lba) {
+        return SEC_SZ;                       /* 不是固件文件的数据区 */
+    }
+    blk = lba - s_base_lba;
+    if (blk >= s_need_blocks) {
+        return SEC_SZ;                       /* 头部长度之外（第二个文件）：忽略 */
+    }
+
+    flash_program_block(BL_APP_HEADER_ADDR + blk * SEC_SZ, buf);
+    s_written |= (1ull << blk);
+    s_dirty = 1u;
+    s_ok = image_verify();
+    return SEC_SZ;
+}
+
+uint8_t vfat_consume_write(void)
+{
+    uint8_t d = s_dirty;
+    s_dirty = 0u;
+    return d;
+}
+
+uint8_t vfat_image_ok(void)
+{
+    return s_ok;
+}

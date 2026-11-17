@@ -1,0 +1,31 @@
+# Normalise line endings in the repository, keep them native on checkout.
+* text=auto
+
+# ---------------------------------------------------------------------------
+# Binary — never touch these
+# ---------------------------------------------------------------------------
+*.bin   binary
+*.hex   binary
+*.elf   binary
+*.map   binary
+*.FLM   binary
+*.png   binary
+*.jpg   binary
+*.PDF   binary
+*.pdf   binary
+*.doc   binary
+*.docx  binary
+
+# ---------------------------------------------------------------------------
+# Must be LF in the repository regardless of the author's platform.
+#
+# The Makefile and the linker script are consumed by GNU make / ld, and the
+# tool scripts run under python3 on Linux and macOS in CI and for anyone who
+# clones this.  A stray CR makes `ld` fail on a section name and turns
+# "#!/usr/bin/env python3" into a bad interpreter.
+# ---------------------------------------------------------------------------
+Makefile  text eol=lf
+*.mk      text eol=lf
+*.ld      text eol=lf
+*.py      text eol=lf
+*.sh      text eol=lf

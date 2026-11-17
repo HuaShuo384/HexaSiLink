@@ -1,0 +1,131 @@
+# HexaSiLink — CH32V305 CMSIS-DAP v2 调试器
+
+简体中文 | [English](README_EN.md)
+
+基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 192 MHz**，USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
+
+当前版本 **v1.2.0**（`DAP_Info` 上报 `1.2.0`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
+
+## 实测性能
+
+| 项目 | OpenOCD 0.12.0-7 | pyOCD 0.44.1 |
+| --- | --- | --- |
+| SWD 写，24 MHz 请求，16 KiB 块 | **1202 KiB/s** | **1311 KiB/s** |
+| SWD 读，24 MHz 请求，16 KiB 块 | **1034 KiB/s** | **871 KiB/s** |
+| SWD 写 / 读，12 MHz 请求 | 859 / 711 KiB/s | 846 / 634 KiB/s |
+| SWD 写 / 读，4 MHz 请求 | 338 / 316 KiB/s | 325 / 292 KiB/s |
+| SWD 写 / 读，48 / 96 MHz 请求＊ | 1204 / 1033 KiB/s | 1311 / 869 KiB/s |
+| SWD 块读 / 块写（DAP_Transfer 口径，24 MHz，1 KiB） | — | 694 / 720 KB/s |
+| CDC 串口，12 Mbps | — | **1.13 MiB/s，1 MiB 回环零丢字节** |
+| JTAG，请求时钟最高 11 MHz | 实测 TCK ≈ 4.2 MHz（随接线变化），F103 上 AP 读 460 / 写 435 KB/s | — |
+
+同一目标、同一工具下对比 v1.1.0 的 SPI 引擎（pyOCD，16 KiB）：24 MHz 读 722 → **871**、写 892 → **1311** KiB/s；12 MHz 读 550 → **634**、写 648 → **846**；4 MHz 读 214 → **292**、写 227 → **325**。
+
+＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。
+
+## 特性
+
+- **SWD**：标准 CMSIS-DAP v2 传输、块传输、SWJ 序列，GPIO 汇编引擎，24 MHz 及以上请求稳定
+- **JTAG**：扫描链、DP 上电、AP 读写、软件复位；请求时钟最高 11 MHz
+- **CDC 串口桥**：USART + DMA 搬运 ，最高支持 12 Mbps，4 KB 环形缓冲队列 + 背压，连续大包无损
+- **软硬件复位**：nRESET 引脚 / 主机写 `AIRCR` / `DAP_ResetTarget` 0x0A
+- **指示灯**：STA 就绪（蓝色 LED ，当 USB 正常枚举完成时亮起）、ACT 活动（绿色 LED ，有数据交互时闪烁）
+- **U 盘升级**：TDI 短接 GND 上电进入 Bootloader，拖入镜像即可升级，不再需要 WCH-LinkE
+
+## 快速开始
+
+### 1. 编译
+双击根目录 `build.cmd`（包装 `build.ps1`；命令行等价 `mingw32-make merged`），产出：
+
+| 文件 | 用途 |
+| --- | --- |
+| `build/merged.hex` | 一次烧录：MRS / WCH-LinkUtility，基址 **0x08000000**、**开 Erase All** |
+| `build/merged.bin` | 一次烧录：`python tools/probe_flash.py --merged`（WCH-LinkE，0x0） |
+| `build/app.bin` | 日常升级：拖进 U 盘；或单独烧应用（基址 **0x08004000**、Erase-All 关） |
+| `build/bl.bin` | Bootloader（0x0） |
+
+只需 **MounRiver Studio**（自带 RISC-V GCC 与 make）+ **Python 3**。MRS 工程入口为 `Application/Application.wvproj` 与 `Bootloader/Bootloader.wvproj`；应用工程 post-build 会自动回填 0x4000 镜像头。
+
+### 2. 首次烧写 / 救砖
+探针 DEBUG 口接 **WCH-LinkE**：
+
+```
+python tools/probe_flash.py --merged
+```
+
+### 3. 日常升级（U 盘，不需要 WCH-LinkE）
+TDI↔GND 短接上电（或运行 `python tools/dfu_enter.py`），把 `build/app.bin` 拖进 **HSDAP** 盘，约 1 s 后自动跳回 DAP。详见"固件升级"。
+
+### 4. 上板自检（可选）
+```
+python tools/swd_test.py --bench                      # SWD：最高档 + 50 轮平均读写
+python tools/jtag_test.py --ir 4,5 --index 0 --bench  # JTAG：IDCODE + 读吞吐
+python tools/cdc_test.py --echo                       # CDC：12 Mbps 1 MiB 回环
+```
+
+
+## 固件升级（U 盘）
+
+Bootloader 挂在下面三种情况：**TDI/PC3 对地短接上电**、应用 CRC 校验失败、应用通过
+vendor 命令 `0x82` 主动请求。运行中短接不会触发（只在复位后采样一次）。
+
+1. 断电，用跳线短接 **CN1.7（TDI）↔ CN1.6（GND）**。若接着目标板且 SWDIO 被拉低
+   （典型是目标没上电，输入保护二极管把 TDI 也钳在低电平），这次短接不生效，
+   先拔掉目标排线即可
+2. 插 USB，等卷标为 **HSDAP** 的 U 盘出现（ACT 慢闪），松开跳线
+3. 把 `build/app.bin`（就是 `Application/build/CH32V305HSDAP.bin`，自带头部）拖进盘里；校验通过后自动跳回 DAP
+4. 盘中 `INFO.TXT` 显示序列号、Bootloader/固件版本和 CRC 校验结果
+
+短接后没进 DFU 时：先确认 SWDIO 没有被调试器/目标拉低（BL 会拒绝），
+再读 **BKP_DR2**（`0x40006C08`）：bit15 = SWDIO 电平，bit8 = 判定，
+低 8 位 = TDI 连续低电平次数（`0x8108` 表示识别成功）。
+
+首次迁移或救砖（合并镜像，含 Bootloader，一次烧录）：
+
+```
+make merged
+python tools/probe_flash.py --merged     # 0x0 起，WCH-LinkE
+# 或用 build/merged.hex 在 MRS / WCH-LinkUtility 里下载
+```
+
+日常只刷应用：
+
+```
+make app
+python tools/probe_flash.py              # build/app.bin 写到 0x4000
+```
+
+## 硬件开源
+
+原理图 / PCB 工程：[立创开源硬件平台](https://oshwhub.com/huashuo0804/project_xwfgmjhk)
+
+## 目录
+
+```
+CH32V305GBU6/
+├── Application/      应用工程（MRS 工程名 Application，链接 0x4100）
+│   └── App/ DAP/ CherryUSB/ CherryRB/ User/ Ld/   固件代码 + DAP 核心 + USB 栈 + 链接脚本
+├── Bootloader/       BL 工程（链接 0x0000）：FAT12 卷、镜像校验/跳转、TDI 服务模式
+├── Library/          共享库（MRS 链接文件夹引用）
+│   ├── CH32V30x 外设库：Core/ Debug/ Peripheral/ Startup/ System/
+│   └── CherryUSB：common/ core/ port/ class/{cdc,msc}
+├── build/            顶层构建产物：bl.bin / app.bin / merged.bin(.hex)
+├── Makefile          顶层：make app / bl / merged
+├── build.cmd / build.ps1      一键构建合并固件（双击即可）
+├── tools/            fw.py / probe_flash.py / dfu_enter.py + swd_test / jtag_test / cdc_test
+└── README.md / README_EN.md / LICENSE
+```
+
+## 许可证
+
+本项目自有代码以 **LGPL-3.0** 发布（[LICENSE](LICENSE)）。
+
+引用的开源框架保留各自原始许可证：
+
+| 组件 | 位置 | 许可证 | 修改说明 |
+| --- | --- | --- | --- |
+| CherryDAP / DAPLink 核心 | `DAP/` | Apache-2.0 | `DAP.c` 的 `DAP_JTAG_Configure` 增加 TAP 数上界钳位与 IR 长度保护（改动处带 `[HS-DAPLink]` 注释） |
+| JTAG 引擎参考实现 | `App/JTAG_DP.c` | Apache-2.0（ARM CMSIS-DAP） | 相对上游仅 `JTAG_DevEnsure()` 与复位扩展段两处改动 |
+| CherryUSB | `CherryUSB/` | Apache-2.0 | 原样引入 |
+| CherryRB | `CherryRB/` | Apache-2.0 | 原样引入 |
+| WCH 外设库 | `Core/` `Peripheral/` `Startup/` `Debug/` | WCH 版权（见各文件头部） | 原样引入 |

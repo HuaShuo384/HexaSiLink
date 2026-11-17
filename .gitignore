@@ -1,0 +1,110 @@
+# ---------------------------------------------------------------------------
+# Build output
+#
+# tools/jtag_sim/ 的宿主机仿真构建目录**不在这里**：它刻意放在系统临时目录下
+# （见 tools/jtag_sim/run_sim.py），这样生成出来的 DAP.c / JTAG_DP.c 副本就不会
+# 落进工程树、被 MounRiver Studio 的工程扫描收成固件源码。
+# ---------------------------------------------------------------------------
+build/
+build-p/
+obj/
+
+# ---------------------------------------------------------------------------
+# MounRiver / Eclipse workspace-local state
+#
+# TRACKED (they are the project definition, without them the project does not
+# open or build):
+#   .project      Eclipse project descriptor (name + CDT natures)
+#   .cproject     CDT build configuration (include paths, source entries)
+#   .template     MounRiver project metadata (MCU, toolchain, target path)
+#   *.wvproj      MounRiver Studio project entry -- MRS2 uses this to open the
+#                 project, do NOT ignore it
+#   *.launch      debug launch configuration
+#
+# IGNORED:
+#   .mrs/         editor view state (textEditorViewState JSON: which files are
+#                 open, cursor positions).  Rewritten every session.
+# ---------------------------------------------------------------------------
+.mrs/
+.metadata/
+
+# ---------------------------------------------------------------------------
+# Python caches from tools/
+# ---------------------------------------------------------------------------
+__pycache__/
+*.pyc
+*.pyo
+
+# ---------------------------------------------------------------------------
+# Local-only artefacts
+#
+# backup_gd32f303_original.bin is a dump of whatever firmware happened to be
+# on the *target* board during bring-up, used by tools/restore_target_flash.py.
+# It is not part of this project and must not be published.
+# ---------------------------------------------------------------------------
+backup_gd32f303_original.bin
+backup_*.bin
+*.hex
+*.elf
+*.map
+
+# ---------------------------------------------------------------------------
+# 测试结果快照（tools/ 里各脚本 --json FILE 写出来的）
+#
+# 这些是**某一次测量的输出**，不是工程的组成部分。它们曾经被提交进仓库
+# （v0.9.6 那批 29 个 json + 1 个 txt，v0.9.9 已清掉），带来两个问题：
+#   1. 数字会被误当成"当前状态"引用，而实际上它们对应的是旧固件/旧目标板；
+#   2. 每次都产生新文件名，仓库里越堆越多。
+#
+# 规范：**结果只留在本地**。要长期留存某个结论，写进 docs/DEVELOPMENT_NOTES.md
+# （带测量条件），而不是把原始 json 塞进仓库。
+#
+# 注意：tools/ 下所有 --json 参数的默认值都是 None，必须显式给路径才会写文件；
+# 下面这些模式是当时用过的命名，作为兜底。
+# ---------------------------------------------------------------------------
+ap_compare_*.json
+bench_*.json
+verify_*.json
+flash_*.json
+cdc_*.json
+swd_overhead_*.json
+*_selfcheck.json
+*_sweep.txt
+result*.json
+
+# ---------------------------------------------------------------------------
+# OS junk
+# ---------------------------------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---------------------------------------------------------------------------
+# 本地工作笔记（不发布）
+#
+# AGENTS.md 与 docs/ 是协作纪律与开发笔记归档，只保留在本地工作区：
+# 已从索引移除，今后不再提交。
+# ---------------------------------------------------------------------------
+AGENTS.md
+docs/
+
+# ---------------------------------------------------------------------------
+# 编辑器 / 工具临时文件
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.code-workspace
+compile_commands.json
+.cache/
+*.log
+*.bak
+*.orig
+*~
+*.swp
+
+# ---------------------------------------------------------------------------
+# 本地归档包（tools_backup_*.zip 之类只留本地，不上 Gitee）
+# ---------------------------------------------------------------------------
+*.zip
+*.7z
+*.rar
