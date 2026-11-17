@@ -108,11 +108,11 @@ static uint32_t crc32_flash(uint32_t addr, uint32_t len)
     return ~crc;
 }
 
-/* 擦写窗口内把 HCLK 从 192 MHz 降到 96 MHz。
- * FLASH_ProgramPage_Fast 的访问时钟是 HCLK/2，192 MHz 下 96 MHz 会让写缓冲
- * 一直等不到 WR_BSY 清零（实测 STATR 卡死）；96 MHz 时访问时钟 48 MHz，
- * 与 akaLink 的 Bootloader 相同。USB 只在 192 MHz 下工作，所以只在擦写这几
- * 毫秒降频，完成后立刻恢复（USB PHY 时钟来自独立 PLL，不受影响）。 */
+/* 擦写窗口内把 HCLK 从 216 MHz 降到 108 MHz。
+ * FLASH_ProgramPage_Fast 的访问时钟是 HCLK/2，216 MHz 下 108 MHz 会让写缓冲
+ * 一直等不到 WR_BSY 清零（实测 STATR 卡死）；降到 108 MHz 后访问时钟 54 MHz，
+ * 本板已用 45 KB 应用镜像完整走过 U 盘写入 + CRC 校验。USB 只在 216 MHz 下
+ * 工作，所以只在擦写这几毫秒降频，完成后立刻恢复（USB PHY 时钟来自独立 PLL）。 */
 static void flash_program_block(uint32_t addr, const uint8_t *buf)
 {
     uint32_t i;
