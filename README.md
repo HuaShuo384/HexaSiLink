@@ -23,6 +23,8 @@
 
 ＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
 
+**STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过；该板 24 MHz 请求会在 ACK 阶段返回 `ACK=3`，建议 F103C6 用 12 MHz 请求。
+
 ## 特性
 
 - **SWD**：标准 CMSIS-DAP v2 传输、块传输、SWJ 序列，GPIO 汇编引擎，24 MHz 及以上请求稳定

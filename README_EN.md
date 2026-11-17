@@ -23,6 +23,8 @@ Same target and tool, against the old firmware (v1.1.0, 192 MHz, SPI engine; pyO
 
 ＊ Requests at and above 24 MHz share the same zero-delay data loop. A 48 / 96 MHz request no longer fails to connect, but its throughput is the same as the 24 MHz tier. The engine currently tops out at about 15–16 MHz effective (GPIO loop plus the 1T45 on SWDIO; SWCLK was not calibrated with a scope). The reference akaLinkCompact's 2 MB/s write / 1.6 MB/s read at 216 MHz comes from its **SPI2 + DMA** path (54 MHz data phase) and a front-end that buffers both SWCLK and SWDIO; this board's all-GPIO path is currently 1.23 MiB/s write / 0.95 MiB/s read.
 
+**STM32F103C6T6 (4 KiB RAM block)**: at a 12 MHz request, pyOCD reports 930 / 699 KiB/s write/read and OpenOCD 952 / 805 KiB/s, with pattern verification passing. That board returns `ACK=3` at a 24 MHz request, so 12 MHz is the recommended tier for the F103C6.
+
 ## Features
 
 - **SWD**: standard CMSIS-DAP v2 transfers, block transfers, SWJ sequences; GPIO assembly engine, stable at 24 MHz and above
