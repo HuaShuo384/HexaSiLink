@@ -182,6 +182,20 @@
     nop
 .endm
 
+/* START_DRIVE plus the first write-bit mask, computed during the DIR settle
+ * cycles.  Leaves the low-phase BSHR value in a5; t6 still holds the word. */
+.macro START_DRIVE_W
+    srli    a5, t4, 16
+    sw      a5, BSHR_OS(t0)
+    sw      a2, CFGLR_OS(t0)
+    li      a6, DIR_DRIVE_MASK
+    sw      a6, BSHR_OS(t1)
+    andi    a5, t6, 1
+    slli    a5, a5, 4
+    srl     a5, t4, a5
+    or      a5, a5, t2
+.endm
+
 /* Last turnaround clock + direction switch, then return. */
 .macro END_FRAME
     sw      t2, BSHR_OS(t0)             /* trailing turnaround */
@@ -293,6 +307,29 @@
 .if \fast == 0
     DLY
 .endif
+.endm
+
+/* Fast write block whose first data-bit mask is already in a5. */
+.macro WRITE_DATA_BLOCK_FAST_PRE
+    sw      a5, BSHR_OS(t0)
+    srli    t6, t6, 1
+    sw      t3, BSHR_OS(t0)
+.rept 31
+    andi    a5, t6, 1
+    slli    a5, a5, 4
+    srl     a5, t4, a5
+    or      a5, a5, t2
+    sw      a5, BSHR_OS(t0)
+    srli    t6, t6, 1
+    sw      t3, BSHR_OS(t0)
+.endr
+
+    andi    a5, a7, 1
+    slli    a5, a5, 4
+    srl     a5, t4, a5
+    or      a5, a5, t2
+    sw      a5, BSHR_OS(t0)
+    sw      t3, BSHR_OS(t0)
 .endm
 
 /*==============================================================================
@@ -434,17 +471,15 @@ SWD_Write_GPIO_ASM:
     sw      t3, BSHR_OS(t0)
     DLY
 
-    /* take the line back while the clock is high; the first data store
-     * below drops the clock and presents bit 0 at the same instant. */
-    START_DRIVE
-
-    /* 32 data bits, LSB first.  The store both selects the data level and
-     * drops the clock, then the next store raises it. */
+    /* Take the line back while the clock is high, then send 32 data bits
+     * LSB first.  The first fast-path bit is precomputed in START_DRIVE_W. */
     beqz    s0, .Lw_data_fast
+    START_DRIVE
     WRITE_DATA_BLOCK 0
     j       .Lw_data_done
 .Lw_data_fast:
-    WRITE_DATA_BLOCK 1
+    START_DRIVE_W
+    WRITE_DATA_BLOCK_FAST_PRE
 .Lw_data_done:
     srli    a5, t4, 16
     sw      a5, BSHR_OS(t0)             /* leave SWDIO driven high */
@@ -776,8 +811,8 @@ SWD_WriteBlock_GPIO_ASM:
     DLY
     sw      t3, BSHR_OS(t0)
     DLY
-    START_DRIVE
-    WRITE_DATA_BLOCK 1
+    START_DRIVE_W
+    WRITE_DATA_BLOCK_FAST_PRE
 
     srli    a5, t4, 16
     sw      a5, BSHR_OS(t0)             /* leave SWDIO driven high */
