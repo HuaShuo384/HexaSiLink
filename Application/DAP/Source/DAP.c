@@ -1342,6 +1342,101 @@ static uint32_t DAP_Transfer(const uint8_t *request, uint8_t *response) {
 }
 
 
+// Fast path for the default SWD block frame (turnaround 1, data phase 0,
+// zero idle cycles).  Word data is packed directly into the response buffer.
+#if (DAP_SWD != 0)
+static uint32_t DAP_SWD_TransferBlockFast(const uint8_t *request, uint8_t *response) {
+  uint32_t  request_count;
+  uint32_t  request_value;
+  uint32_t  response_count;
+  uint32_t  response_value;
+  uint8_t  *response_head;
+  uint32_t  retry;
+  uint32_t  done;
+  uint32_t  data;
+
+  response_count = 0U;
+  response_value = 0U;
+  response_head  = response;
+  response      += 3;
+
+  DAP_TransferAbort = 0U;
+
+  request++;            // Ignore DAP index
+  request_count = (uint32_t)(*(request+0) << 0) |
+                  (uint32_t)(*(request+1) << 8);
+  request += 2;
+  if (request_count == 0U) {
+    goto end;
+  }
+
+  request_value = *request++;
+  if ((request_value & DAP_TRANSFER_RnW) != 0U) {
+    if ((request_value & DAP_TRANSFER_APnDP) != 0U) {
+      // Post AP read
+      retry = DAP_Data.transfer.retry_count;
+      do {
+        response_value = SWD_Transfer(request_value, NULL);
+      } while ((response_value == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
+      if (response_value != DAP_TRANSFER_OK) {
+        goto end;
+      }
+      // Middle AP reads: same request, data packed by the engine
+      if (request_count > 1U) {
+        response_value = SWD_TransferBlockRead(request_value, response,
+                                               request_count - 1U, &done);
+        response      += done * 4U;
+        response_count = done;
+        if (response_value != DAP_TRANSFER_OK) {
+          goto end;
+        }
+      }
+      // Last AP read comes from DP_RDBUFF
+      retry = DAP_Data.transfer.retry_count;
+      do {
+        response_value = SWD_Transfer(DP_RDBUFF | DAP_TRANSFER_RnW, &data);
+      } while ((response_value == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
+      if (response_value != DAP_TRANSFER_OK) {
+        goto end;
+      }
+      *(response+0) = (uint8_t) data;
+      *(response+1) = (uint8_t)(data >>  8);
+      *(response+2) = (uint8_t)(data >> 16);
+      *(response+3) = (uint8_t)(data >> 24);
+      response      += 4;
+      response_count++;
+    } else {
+      // DP read block: every word uses the same request
+      response_value = SWD_TransferBlockRead(request_value, response,
+                                             request_count, &done);
+      response      += done * 4U;
+      response_count = done;
+    }
+  } else {
+    // Write block
+    response_value = SWD_TransferBlockWrite(request_value, request,
+                                            request_count, &done);
+    response_count = done;
+    if (response_value != DAP_TRANSFER_OK) {
+      goto end;
+    }
+    // Check last write
+    retry = DAP_Data.transfer.retry_count;
+    do {
+      response_value = SWD_Transfer(DP_RDBUFF | DAP_TRANSFER_RnW, NULL);
+    } while ((response_value == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
+  }
+
+end:
+  *(response_head+0) = (uint8_t)(response_count >> 0);
+  *(response_head+1) = (uint8_t)(response_count >> 8);
+  *(response_head+2) = (uint8_t) response_value;
+
+  return ((uint32_t)(response - response_head));
+}
+#endif
+
+
 // Process SWD Transfer Block command and prepare response
 //   request:  pointer to request data
 //   response: pointer to response data
@@ -1355,6 +1450,10 @@ static uint32_t DAP_SWD_TransferBlock(const uint8_t *request, uint8_t *response)
   uint8_t  *response_head;
   uint32_t  retry;
   uint32_t  data;
+
+  if (SWD_BlockFastSupported() != 0U) {
+    return DAP_SWD_TransferBlockFast(request, response);
+  }
 
   response_count = 0U;
   response_value = 0U;

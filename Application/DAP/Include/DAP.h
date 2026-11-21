@@ -283,6 +283,11 @@ extern uint32_t JTAG_ReadIDCode (void);
 extern void     JTAG_WriteAbort (uint32_t data);
 extern uint8_t  JTAG_Transfer   (uint32_t request, uint32_t *data);
 extern uint8_t  SWD_Transfer    (uint32_t request, uint32_t *data);
+extern uint8_t  SWD_BlockFastSupported(void);
+extern uint8_t  SWD_TransferBlockRead (uint32_t request, uint8_t *out,
+                                       uint32_t count, uint32_t *done);
+extern uint8_t  SWD_TransferBlockWrite(uint32_t request, const uint8_t *in,
+                                       uint32_t count, uint32_t *done);
 
 extern void     Delayms         (uint32_t delay);
 

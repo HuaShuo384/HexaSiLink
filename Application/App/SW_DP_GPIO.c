@@ -421,6 +421,91 @@ uint8_t SWD_Transfer(uint32_t request, uint32_t *data)
                              swd_gpio_d);
 }
 
+/* Block forms keep the header and line state across words.  They only cover
+ * the default SWD frame; anything unusual falls back to SWD_Transfer. */
+uint8_t SWD_BlockFastSupported(void)
+{
+    return (uint8_t)((swd_fast_enabled != 0u) &&
+                     (DAP_Data.swd_conf.turnaround == 1u) &&
+                     (DAP_Data.swd_conf.data_phase == 0u) &&
+                     (DAP_Data.transfer.idle_cycles == 0u));
+}
+
+uint8_t SWD_TransferBlockRead(uint32_t request, uint8_t *out,
+                              uint32_t count, uint32_t *done)
+{
+    uint32_t i = 0u;
+    uint8_t ack = DAP_TRANSFER_OK;
+    uint8_t header;
+
+    if (SWD_BlockFastSupported() == 0u) {
+        *done = 0u;
+        return DAP_TRANSFER_ERROR;
+    }
+
+    header = swd_make_header(request);
+    swd_ensure_drive();
+    while (i < count) {
+        uint32_t v = 0u;
+        uint32_t retry = DAP_Data.transfer.retry_count;
+
+        do {
+            ack = SWD_Read_GPIO_ASM(header, &v, swd_cfglr_out,
+                                    swd_cfglr_in, swd_fast_d);
+        } while ((ack == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
+        if (ack != DAP_TRANSFER_OK) {
+            break;
+        }
+
+        out[0] = (uint8_t)v;
+        out[1] = (uint8_t)(v >> 8);
+        out[2] = (uint8_t)(v >> 16);
+        out[3] = (uint8_t)(v >> 24);
+        out += 4;
+        i++;
+    }
+
+    *done = i;
+    return ack;
+}
+
+uint8_t SWD_TransferBlockWrite(uint32_t request, const uint8_t *in,
+                               uint32_t count, uint32_t *done)
+{
+    uint32_t i = 0u;
+    uint8_t ack = DAP_TRANSFER_OK;
+    uint8_t header;
+
+    if (SWD_BlockFastSupported() == 0u) {
+        *done = 0u;
+        return DAP_TRANSFER_ERROR;
+    }
+
+    header = swd_make_header(request);
+    swd_ensure_drive();
+    while (i < count) {
+        uint32_t v = (uint32_t)in[0] |
+                     ((uint32_t)in[1] << 8) |
+                     ((uint32_t)in[2] << 16) |
+                     ((uint32_t)in[3] << 24);
+        uint32_t retry = DAP_Data.transfer.retry_count;
+
+        do {
+            ack = SWD_Write_GPIO_ASM(header, v, swd_cfglr_out,
+                                     swd_cfglr_in, swd_fast_d);
+        } while ((ack == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
+        if (ack != DAP_TRANSFER_OK) {
+            break;
+        }
+
+        in += 4;
+        i++;
+    }
+
+    *done = i;
+    return ack;
+}
+
 /* ----------------------------------------------------------------------- */
 /* SWJ / SWD sequences                                                     */
 /* ----------------------------------------------------------------------- */
