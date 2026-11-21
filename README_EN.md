@@ -25,7 +25,7 @@ Same target and tool, against the old firmware (v1.1.0, 192 MHz, SPI engine; pyO
 
 **STM32F103C6T6 (4 KiB RAM block)**: at a 12 MHz request, pyOCD reports 930 / 699 KiB/s write/read and OpenOCD 952 / 805 KiB/s, with pattern verification passing. That board returns `ACK=3` at a 24 MHz request, so 12 MHz is the recommended tier for the F103C6.
 
-**STM32H743 (64 KiB AXI SRAM block, 0x24000000)**: at a 12 MHz request, pyOCD reports 958 / 627 KiB/s write/read and OpenOCD 968 / 784 KiB/s. At 24 MHz, pyOCD reports 1475 / 807 KiB/s and OpenOCD 1515 / 1108 KiB/s; 48 / 96 MHz requests share the same zero-delay tier and the same throughput; 64 KiB pattern verification passes. Note: when the target is in reset/low-power state, a direct `reset halt @ 24M` can report "No cores discovered"; halt at 12 MHz first and then raise the clock (or use `halt` instead of `reset halt`).
+**STM32H743 (64 KiB AXI SRAM block, 0x24000000)**: at a 12 MHz request, pyOCD reports 958 / 627 KiB/s write/read and OpenOCD 968 / 784 KiB/s. At 24 MHz, pyOCD reports 1475 / 807 KiB/s and OpenOCD 1515 / 1108 KiB/s; 48 / 96 MHz requests share the same zero-delay tier and the same throughput; 64 KiB pattern verification passes. Note: when the target is in reset/low-power state, a direct `reset halt @ 24M` can report "No cores discovered". Keil fixes Max Clock before connect and performs reset+connect, so set Keil's Max Clock to **12 MHz** for H743 flashing. To use 24 MHz, halt at 12 MHz first and then raise the clock (or use `halt` instead of `reset halt`).
 
 ## Features
 

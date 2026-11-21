@@ -25,7 +25,7 @@
 
 **STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过；该板 24 MHz 请求会在 ACK 阶段返回 `ACK=3`，建议 F103C6 用 12 MHz 请求。
 
-**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：12 MHz 请求下 pyOCD 写 958 / 读 627 KiB/s，OpenOCD 写 968 / 读 784 KiB/s。24 MHz 请求下 pyOCD 写 1475 / 读 807 KiB/s，OpenOCD 写 1515 / 读 1108 KiB/s；48 / 96 MHz 请求共用同一零延时档，吞吐与 24 MHz 相同；64 KiB 图案校验通过。注意该板在目标处于复位/低功耗状态时直接 `reset halt @ 24M` 可能报 "No cores discovered"，先 12 MHz halt 再升档（或使用 `halt` 而非 `reset halt`）即可。
+**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：12 MHz 请求下 pyOCD 写 958 / 读 627 KiB/s，OpenOCD 写 968 / 读 784 KiB/s。24 MHz 请求下 pyOCD 写 1475 / 读 807 KiB/s，OpenOCD 写 1515 / 读 1108 KiB/s；48 / 96 MHz 请求共用同一零延时档，吞吐与 24 MHz 相同；64 KiB 图案校验通过。注意该板在目标处于复位/低功耗状态时直接 `reset halt @ 24M` 可能报 "No cores discovered"；Keil 的 Max Clock 是连接前固定值且会 reset+connect，因此 Keil 烧录 H743 请把 Max Clock 设为 **12 MHz**。需要 24 MHz 时先 12 MHz halt 再升档（或用 `halt` 而非 `reset halt`）。
 
 ## 特性
 
