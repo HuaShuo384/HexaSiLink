@@ -52,6 +52,12 @@
 #define SWD_FAST_LOOP         4u
 #define SWD_FAST_MAX_CLOCK    24000000u
 
+/* Conservative read-data sampling window after a clock change / line reset /
+ * target reset, in 100 kHz TIM2 ticks.  0 disables it: reads use the 0-NOP
+ * path from the first frame.  Raise it (e.g. 5000 = 50 ms) for a target that
+ * needs the 6-NOP margin while its DP wakes up. */
+#define SWD_SAFE_WINDOW_TICKS 0u
+
 /* Reset/bring-up transfers are deliberately slow: the first AP access after
  * a target reset is exactly where a marginal clock hurts most. */
 #define SWD_RESET_MIN_DELAY  16u
@@ -92,15 +98,15 @@ static uint32_t swd_header_nib = 0xFFFFFFFFu;
 static uint8_t  swd_header_byte;
 
 /* The fast read loop has two sampling points: margin 0 for steady state,
- * margin 6 for the first 50 ms after a clock change / line reset / target
- * reset.  The margin is only needed while the target's DP is waking up. */
+ * margin 6 while SWD_SAFE_WINDOW_TICKS is armed.  The default window is 0,
+ * so reads use margin 0 from the first frame; ACK always keeps 6 NOPs. */
 volatile uint8_t swd_safe_read;
 static uint16_t swd_safe_until;
 static uint8_t  swd_safe_active;
 
 static inline void swd_arm_safe_window(void)
 {
-    swd_safe_until = (uint16_t)(TIM2->CNT + 5000u);    /* 50 ms at 100 kHz */
+    swd_safe_until = (uint16_t)(TIM2->CNT + SWD_SAFE_WINDOW_TICKS);
     swd_safe_active = 1u;
 }
 

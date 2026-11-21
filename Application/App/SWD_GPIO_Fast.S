@@ -138,8 +138,8 @@
 
 /*
  * 32 data bits + parity.  margin=0 is the steady-state sampling point;
- * margin=1 adds six NOPs and is used only for the first 50 ms after a
- * clock change / line reset / target reset, while the target DP wakes up.
+ * margin=1 adds six NOPs and is used only while SWD_SAFE_WINDOW_TICKS is
+ * armed (default 0 ms, so the fast loop starts at margin 0).
  */
 .macro READ_FAST_BODY, margin
 .rept 32
