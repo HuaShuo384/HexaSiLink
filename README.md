@@ -4,7 +4,7 @@
 
 基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 216 MHz**（12 MHz HSE × 18），USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
 
-当前版本 **v1.3.8**（`DAP_Info` 上报 `1.3.8`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
+当前版本 **v1.3.9**（`DAP_Info` 上报 `1.3.9`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
 
 ## 实测性能
 
@@ -23,11 +23,11 @@
 
 ＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
 
-注：v1.3.8 把零延时读循环改成软件流水：采样当前位的同时在低电平处理上一位，去掉 3 个空转 NOP，低/高电平各保持 5 周期。v1.3.7 起删除了数据采样保守窗口，并把 `DAP_TransferBlock` 的读写循环放进引擎内部、写 parity 折进 ACK 等待；ACK 始终 6 NOP，降到 5 NOP 会在 96M 建连阶段出现 `ACK=3`/无 ACK。ACK 高电平采样尝试后持续块读出错，已回退。表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，尚未在 GD32 上复测。
+注：v1.3.9 在零延时档改用无 `DLY` 的快速 header（每帧按 `s0` 选一次），8 位头不再执行 16 个延时分支；v1.3.8 把读循环改成软件流水，采样当前位时在低电平处理上一位，低/高各 5 周期。v1.3.7 起删除了数据采样窗口，`DAP_TransferBlock` 在引擎内部循环，写 parity 折进 ACK 等待；ACK 始终 6 NOP，降到 5 NOP 会在 96M 建连阶段出现 `ACK=3`/无 ACK。ACK 高电平采样尝试后持续块读出错，已回退。表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，尚未在 GD32 上复测。
 
 **STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 起 ACK 保留 6 NOP 采样裕量，v1.3.4 数据窗口默认关闭，24 MHz 仍需重新上板验证，未验证前建议 12 MHz。
 
-**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.8 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，各连续 10/10 通过。96 MHz 请求（64 KiB）：OpenOCD 0.12 写 1630 / 读 1260 KiB/s，4 KiB ×100 轮读 1268 / 写 1604 KiB/s，8 轮 64 KiB 图案校验通过；4/8/16 B 小块校验也通过。24 MHz 请求：pyOCD 写 1.44 MiB/s / 读 847 KiB/s（best）。12 MHz 请求：pyOCD 写 949 / 读 609 KiB/s；4 MHz 请求：OpenOCD 写 320 / 读 303 KiB/s。Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
+**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.9 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，各连续 10/10 通过。96 MHz 请求（64 KiB）：OpenOCD 0.12 写 1727 / 读 1314 KiB/s，4 KiB ×100 轮读 1324 / 写 1697 KiB/s，8 轮 64 KiB 图案校验通过；4/8/16 B 小块校验也通过。24 MHz 请求：pyOCD 写 1.51 MiB/s / 读 883 KiB/s（best）。12 MHz 请求：pyOCD 写 949 / 读 609 KiB/s；4 MHz 请求：OpenOCD 写 320 / 读 303 KiB/s。Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
 
 ## 特性
 
