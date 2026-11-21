@@ -28,6 +28,8 @@
     .option push
     .option norvc
 
+    .extern swd_safe_read
+
     .equ GPIOA_BASE,       0x40010800
     .equ GPIOB_BASE,       0x40010C00
 
@@ -135,19 +137,21 @@
 .endm
 
 /*
- * 32 data bits + parity.  fast=1 omits the half-period delay, for the highest
- * verified rate; fast=0 keeps it for lower requested clocks.
+ * 32 data bits + parity.  margin=0 is the steady-state sampling point;
+ * margin=1 adds six NOPs and is used only for the first 200 ms after a
+ * clock change / line reset / target reset, while the target DP wakes up.
  */
-.macro READ_DATA_BLOCK, fast
-.if \fast != 0
+.macro READ_FAST_BODY, margin
 .rept 32
     sw      t2, BSHR_OS(t0)
+.if \margin != 0
     nop
     nop
     nop
     nop
     nop
     nop
+.endif
     lw      a5, INDR_OS(t0)
     nop
     nop
@@ -162,43 +166,53 @@
 .endr
 
     sw      t2, BSHR_OS(t0)
+.if \margin != 0
     nop
     nop
     nop
     nop
     nop
     nop
+.endif
     lw      a5, INDR_OS(t0)
     nop
     nop
     nop
     sw      t3, BSHR_OS(t0)
+.endm
+
+/* mode 0 = delayed clock, 1 = top speed, 2 = top speed + sample margin */
+.macro READ_DATA_BLOCK, mode
+.if \mode == 0
+.rept 32
+    sw      t2, BSHR_OS(t0)
+    DLY
+    lw      a5, INDR_OS(t0)
+    nop
+    nop
+    nop
+    sw      t3, BSHR_OS(t0)
+    DLY
+    srli    a5, a5, SWDI_SHIFT
+    andi    a5, a5, 1
+    slli    a5, a5, 31
+    srli    t6, t6, 1
+    or      t6, t6, a5
+    add     a7, a7, a5
+.endr
+
+    sw      t2, BSHR_OS(t0)
+    DLY
+    lw      a5, INDR_OS(t0)
+    nop
+    nop
+    nop
+    sw      t3, BSHR_OS(t0)
+    DLY
+.elseif \mode == 1
+    READ_FAST_BODY 0
 .else
-.rept 32
-    sw      t2, BSHR_OS(t0)
-    DLY
-    lw      a5, INDR_OS(t0)
-    nop
-    nop
-    nop
-    sw      t3, BSHR_OS(t0)
-    DLY
-    srli    a5, a5, SWDI_SHIFT
-    andi    a5, a5, 1
-    slli    a5, a5, 31
-    srli    t6, t6, 1
-    or      t6, t6, a5
-    add     a7, a7, a5
-.endr
-
-    sw      t2, BSHR_OS(t0)
-    DLY
-    lw      a5, INDR_OS(t0)
-    nop
-    nop
-    nop
-    sw      t3, BSHR_OS(t0)
-    DLY
+    READ_FAST_BODY 1
 .endif
 .endm
 
@@ -277,11 +291,17 @@ SWD_Read_GPIO_ASM:
 .Lr_ack_ok:
     mv      t6, x0
     mv      a7, x0
-    beqz    s0, .Lr_data_fast
+    beqz    s0, .Lr_mode_fast
     READ_DATA_BLOCK 0
     j       .Lr_data_done
-.Lr_data_fast:
+.Lr_mode_fast:
+    la      t5, swd_safe_read
+    lbu     t5, 0(t5)
+    bnez    t5, .Lr_mode_safe
     READ_DATA_BLOCK 1
+    j       .Lr_data_done
+.Lr_mode_safe:
+    READ_DATA_BLOCK 2
 .Lr_data_done:
     srli    a5, a5, SWDI_SHIFT
     andi    a5, a5, 1

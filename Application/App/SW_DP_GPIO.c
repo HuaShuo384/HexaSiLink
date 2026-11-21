@@ -91,6 +91,19 @@ static uint8_t  swd_line_drive_state = 0xFFu;
 static uint32_t swd_header_nib = 0xFFFFFFFFu;
 static uint8_t  swd_header_byte;
 
+/* The fast read loop has two sampling points: margin 0 for steady state,
+ * margin 6 for the first 200 ms after a clock change / line reset / target
+ * reset.  The margin is only needed while the target's DP is waking up. */
+volatile uint8_t swd_safe_read;
+static uint16_t swd_safe_until;
+static uint8_t  swd_safe_active;
+
+static inline void swd_arm_safe_window(void)
+{
+    swd_safe_until = (uint16_t)(TIM2->CNT + 20000u);   /* 200 ms at 100 kHz */
+    swd_safe_active = 1u;
+}
+
 /* ----------------------------------------------------------------------- */
 /* Pin handling                                                            */
 /* ----------------------------------------------------------------------- */
@@ -381,6 +394,18 @@ static inline uint8_t swd_make_header(uint32_t request)
 
 uint8_t SWD_Transfer(uint32_t request, uint32_t *data)
 {
+    if (swd_fast_enabled != 0u) {
+        if ((swd_safe_active != 0u) &&
+            ((int16_t)((uint16_t)TIM2->CNT - swd_safe_until) < 0)) {
+            swd_safe_read = 1u;
+        } else {
+            swd_safe_read = 0u;
+            swd_safe_active = 0u;
+        }
+    } else {
+        swd_safe_read = 0u;
+    }
+
     if ((swd_fast_enabled != 0u) &&
         (DAP_Data.swd_conf.turnaround == 1u) &&
         (DAP_Data.swd_conf.data_phase == 0u)) {
@@ -431,6 +456,7 @@ void SWJ_Sequence(uint32_t count, const uint8_t *data)
     uint32_t n = 0u;
     uint32_t d = swd_gpio_d;
 
+    swd_arm_safe_window();
     swd_ensure_drive();
     while (count--) {
         if (n == 0u) {
@@ -490,6 +516,9 @@ void Set_Clock_Delay(uint32_t clock)
     }
 
     swd_fast_enabled = (clock >= SWD_FAST_MIN_CLOCK) ? 1u : 0u;
+    if (swd_fast_enabled != 0u) {
+        swd_arm_safe_window();
+    }
 
     cycles = CPU_CLOCK / (2u * clock);
     if (cycles > SWD_GPIO_FIXED) {
@@ -805,6 +834,7 @@ uint8_t RESET_TARGET(void)
     Delayms(10);
     PIN_nRESET_OUT(1);
     swd_nreset_hook_off--;
+    swd_arm_safe_window();
 
     return 0u;
 }
@@ -816,6 +846,7 @@ uint8_t RESET_TARGET(void)
 void swd_note_line_action(void)
 {
     swd_line_drive_state = 0xFFu;
+    swd_arm_safe_window();
 }
 
 /* Kept for the vendor 0x84/0x85 commands.  The GPIO engine has no SPI tuning
