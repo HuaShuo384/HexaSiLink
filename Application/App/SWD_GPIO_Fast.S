@@ -109,6 +109,43 @@
     or      a0, a0, a5
 .endm
 
+/* Write ACK bit: the six sampling NOPs also fold the write-data parity into
+ * a7, so the ACK OK path does not pay a separate parity stall. */
+.macro READ_ACK_BIT_W, shift, mask, step
+    sw      t2, BSHR_OS(t0)
+.if \step == 0
+    mv      a6, a1
+    mv      a7, a6
+    srli    t6, a7, 16
+    xor     a7, a7, t6
+    srli    t6, a7, 8
+    xor     a7, a7, t6
+.elseif \step == 1
+    srli    t6, a7, 4
+    xor     a7, a7, t6
+    srli    t6, a7, 2
+    xor     a7, a7, t6
+    nop
+    nop
+.else
+    srli    t6, a7, 1
+    xor     a7, a7, t6
+    andi    a7, a7, 1
+    nop
+    nop
+    nop
+.endif
+    lw      a5, INDR_OS(t0)
+    nop
+    nop
+    nop
+    sw      t3, BSHR_OS(t0)
+    DLY
+    srli    a5, a5, \shift
+    andi    a5, a5, \mask
+    or      a0, a0, a5
+.endm
+
 /* Reclaim the line (called with the clock high, after the turnaround). */
 .macro START_DRIVE
     srli    a5, t4, 16
@@ -330,9 +367,9 @@ SWD_Write_GPIO_ASM:
     SEND_HEADER
     START_TURNAROUND
 
-    READ_ACK_BIT 6, 1
-    READ_ACK_BIT 5, 2
-    READ_ACK_BIT 4, 4
+    READ_ACK_BIT_W 6, 1, 0
+    READ_ACK_BIT_W 5, 2, 1
+    READ_ACK_BIT_W 4, 4, 2
 
     li      a5, 1
     beq     a0, a5, .Lw_ack_ok
@@ -343,20 +380,8 @@ SWD_Write_GPIO_ASM:
     j       .Lw_ack_error
 
 .Lw_ack_ok:
-    /* parity of the data word, folded into one bit */
+    /* a7 already holds the parity folded during the ACK sampling waits */
     mv      t6, a1
-    mv      a7, t6
-    srli    a5, a7, 16
-    xor     a7, a7, a5
-    srli    a5, a7, 8
-    xor     a7, a7, a5
-    srli    a5, a7, 4
-    xor     a7, a7, a5
-    srli    a5, a7, 2
-    xor     a7, a7, a5
-    srli    a5, a7, 1
-    xor     a7, a7, a5
-    andi    a7, a7, 1
 
     /* trailing turnaround (one clock), line still released */
     sw      t2, BSHR_OS(t0)
