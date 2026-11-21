@@ -4,7 +4,7 @@
 
 基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 216 MHz**（12 MHz HSE × 18），USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
 
-当前版本 **v1.3.0**（`DAP_Info` 上报 `1.3.0`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
+当前版本 **v1.3.1**（`DAP_Info` 上报 `1.3.1`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
 
 ## 实测性能
 
@@ -23,9 +23,11 @@
 
 ＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
 
-**STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过；该板 24 MHz 请求会在 ACK 阶段返回 `ACK=3`，建议 F103C6 用 12 MHz 请求。
+注：v1.3.1 为 24M+ 快速读增加了 6 个 NOP 采样裕量，用于修复 H743/F103 复位建连；表中 GD32 的 24M 读速是 v1.3.0 修复前数据，修复后预计下降约 15~20%，写基本不变，待重测。
 
-**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：12 MHz 请求下 pyOCD 写 958 / 读 627 KiB/s，OpenOCD 写 968 / 读 784 KiB/s。24 MHz 请求下 pyOCD 写 1475 / 读 807 KiB/s，OpenOCD 写 1515 / 读 1108 KiB/s；48 / 96 MHz 请求共用同一零延时档，吞吐与 24 MHz 相同；64 KiB 图案校验通过。注意该板在目标处于复位/低功耗状态时直接 `reset halt @ 24M` 可能报 "No cores discovered"；Keil 的 Max Clock 是连接前固定值且会 reset+connect，因此 Keil 烧录 H743 请把 Max Clock 设为 **12 MHz**。需要 24 MHz 时先 12 MHz halt 再升档（或用 `halt` 而非 `reset halt`）。
+**STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 修复了快速读采样点，24 MHz 需重新上板验证，未验证前仍建议 12 MHz。
+
+**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.1 修复快速读采样点后，24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`。24 MHz 请求：pyOCD 写 1413 / 读 667 KiB/s，OpenOCD 写 1457 / 读 872 KiB/s；12 MHz 请求：pyOCD 写 940 / 读 606 KiB/s；64 KiB 图案校验通过。采样裕量修复使 24M+ 读速比 v1.3.0 下降约 17%，写基本不变。Keil 的 Max Clock 是连接前固定值，现在 24 MHz 应可直接烧录；若个别板仍失败，再降到 12 MHz。
 
 ## 特性
 

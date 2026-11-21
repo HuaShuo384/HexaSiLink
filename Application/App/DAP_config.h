@@ -286,7 +286,7 @@ __STATIC_INLINE uint8_t DAP_GetTargetBoardNameString(char *str)    { (void)str; 
 #if defined(FW_VER_TAG_B) && (FW_VER_TAG_B != 0)
 #define DAP_FW_VERSION_STR  "1.1.0b"
 #else
-#define DAP_FW_VERSION_STR  "1.3.0"
+#define DAP_FW_VERSION_STR  "1.3.1"
 #endif
 
 __STATIC_INLINE uint8_t DAP_GetProductFirmwareVersionString(char *str)

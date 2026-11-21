@@ -92,6 +92,12 @@
 /* One ACK bit.  The sample is taken while SWCLK is low. */
 .macro READ_ACK_BIT, shift, mask
     sw      t2, BSHR_OS(t0)
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
     lw      a5, INDR_OS(t0)
     nop
     nop
@@ -136,6 +142,12 @@
 .if \fast != 0
 .rept 32
     sw      t2, BSHR_OS(t0)
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
     lw      a5, INDR_OS(t0)
     nop
     nop
@@ -150,6 +162,12 @@
 .endr
 
     sw      t2, BSHR_OS(t0)
+    nop
+    nop
+    nop
+    nop
+    nop
+    nop
     lw      a5, INDR_OS(t0)
     nop
     nop
