@@ -28,8 +28,6 @@
     .option push
     .option norvc
 
-    .extern swd_safe_read
-
     .equ GPIOA_BASE,       0x40010800
     .equ GPIOB_BASE,       0x40010C00
 
@@ -136,22 +134,10 @@
     ret
 .endm
 
-/*
- * 32 data bits + parity.  margin=0 is the steady-state sampling point;
- * margin=1 adds six NOPs and is used only while SWD_SAFE_WINDOW_TICKS is
- * armed (default 0 ms, so the fast loop starts at margin 0).
- */
-.macro READ_FAST_BODY, margin
+/* 32 data bits + parity at the steady-state sampling point. */
+.macro READ_FAST_BODY
 .rept 32
     sw      t2, BSHR_OS(t0)
-.if \margin != 0
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-.endif
     lw      a5, INDR_OS(t0)
     nop
     nop
@@ -166,14 +152,6 @@
 .endr
 
     sw      t2, BSHR_OS(t0)
-.if \margin != 0
-    nop
-    nop
-    nop
-    nop
-    nop
-    nop
-.endif
     lw      a5, INDR_OS(t0)
     nop
     nop
@@ -181,7 +159,7 @@
     sw      t3, BSHR_OS(t0)
 .endm
 
-/* mode 0 = delayed clock, 1 = top speed, 2 = top speed + sample margin */
+/* mode 0 = delayed clock, 1 = top speed */
 .macro READ_DATA_BLOCK, mode
 .if \mode == 0
 .rept 32
@@ -209,10 +187,8 @@
     nop
     sw      t3, BSHR_OS(t0)
     DLY
-.elseif \mode == 1
-    READ_FAST_BODY 0
 .else
-    READ_FAST_BODY 1
+    READ_FAST_BODY
 .endif
 .endm
 
@@ -295,13 +271,7 @@ SWD_Read_GPIO_ASM:
     READ_DATA_BLOCK 0
     j       .Lr_data_done
 .Lr_mode_fast:
-    la      t5, swd_safe_read
-    lbu     t5, 0(t5)
-    bnez    t5, .Lr_mode_safe
     READ_DATA_BLOCK 1
-    j       .Lr_data_done
-.Lr_mode_safe:
-    READ_DATA_BLOCK 2
 .Lr_data_done:
     srli    a5, a5, SWDI_SHIFT
     andi    a5, a5, 1

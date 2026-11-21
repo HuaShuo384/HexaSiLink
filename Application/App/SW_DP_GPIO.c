@@ -52,12 +52,6 @@
 #define SWD_FAST_LOOP         4u
 #define SWD_FAST_MAX_CLOCK    24000000u
 
-/* Conservative read-data sampling window after a clock change / line reset /
- * target reset, in 100 kHz TIM2 ticks.  0 disables it: reads use the 0-NOP
- * path from the first frame.  Raise it (e.g. 5000 = 50 ms) for a target that
- * needs the 6-NOP margin while its DP wakes up. */
-#define SWD_SAFE_WINDOW_TICKS 0u
-
 /* Reset/bring-up transfers are deliberately slow: the first AP access after
  * a target reset is exactly where a marginal clock hurts most. */
 #define SWD_RESET_MIN_DELAY  16u
@@ -96,19 +90,6 @@ static uint8_t  swd_line_drive_state = 0xFFu;
 /* Header cache: the low nibble of a request is constant across a block. */
 static uint32_t swd_header_nib = 0xFFFFFFFFu;
 static uint8_t  swd_header_byte;
-
-/* The fast read loop has two sampling points: margin 0 for steady state,
- * margin 6 while SWD_SAFE_WINDOW_TICKS is armed.  The default window is 0,
- * so reads use margin 0 from the first frame; ACK always keeps 6 NOPs. */
-volatile uint8_t swd_safe_read;
-static uint16_t swd_safe_until;
-static uint8_t  swd_safe_active;
-
-static inline void swd_arm_safe_window(void)
-{
-    swd_safe_until = (uint16_t)(TIM2->CNT + SWD_SAFE_WINDOW_TICKS);
-    swd_safe_active = 1u;
-}
 
 /* ----------------------------------------------------------------------- */
 /* Pin handling                                                            */
@@ -400,18 +381,6 @@ static inline uint8_t swd_make_header(uint32_t request)
 
 uint8_t SWD_Transfer(uint32_t request, uint32_t *data)
 {
-    if (swd_fast_enabled != 0u) {
-        if ((swd_safe_active != 0u) &&
-            ((int16_t)((uint16_t)TIM2->CNT - swd_safe_until) < 0)) {
-            swd_safe_read = 1u;
-        } else {
-            swd_safe_read = 0u;
-            swd_safe_active = 0u;
-        }
-    } else {
-        swd_safe_read = 0u;
-    }
-
     if ((swd_fast_enabled != 0u) &&
         (DAP_Data.swd_conf.turnaround == 1u) &&
         (DAP_Data.swd_conf.data_phase == 0u)) {
@@ -462,7 +431,6 @@ void SWJ_Sequence(uint32_t count, const uint8_t *data)
     uint32_t n = 0u;
     uint32_t d = swd_gpio_d;
 
-    swd_arm_safe_window();
     swd_ensure_drive();
     while (count--) {
         if (n == 0u) {
@@ -522,9 +490,6 @@ void Set_Clock_Delay(uint32_t clock)
     }
 
     swd_fast_enabled = (clock >= SWD_FAST_MIN_CLOCK) ? 1u : 0u;
-    if (swd_fast_enabled != 0u) {
-        swd_arm_safe_window();
-    }
 
     cycles = CPU_CLOCK / (2u * clock);
     if (cycles > SWD_GPIO_FIXED) {
@@ -840,7 +805,6 @@ uint8_t RESET_TARGET(void)
     Delayms(10);
     PIN_nRESET_OUT(1);
     swd_nreset_hook_off--;
-    swd_arm_safe_window();
 
     return 0u;
 }
@@ -852,7 +816,6 @@ uint8_t RESET_TARGET(void)
 void swd_note_line_action(void)
 {
     swd_line_drive_state = 0xFFu;
-    swd_arm_safe_window();
 }
 
 /* Kept for the vendor 0x84/0x85 commands.  The GPIO engine has no SPI tuning
