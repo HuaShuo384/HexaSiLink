@@ -69,6 +69,14 @@ extern uint8_t SWD_Write_GPIO_ASM(uint32_t header, uint32_t data,
                                   uint32_t half_delay);
 extern uint32_t SWD_ReadData32_ASM(uint32_t *data, uint32_t half_delay);
 extern void     SWD_WriteData32_ASM(uint32_t data, uint32_t half_delay);
+extern uint8_t  SWD_ReadBlock_GPIO_ASM (uint32_t header, uint8_t *out,
+                                        uint32_t cfglr_out, uint32_t cfglr_in,
+                                        uint32_t half_delay, uint32_t count,
+                                        uint32_t *done);
+extern uint8_t  SWD_WriteBlock_GPIO_ASM(uint32_t header, const uint8_t *in,
+                                        uint32_t cfglr_out, uint32_t cfglr_in,
+                                        uint32_t half_delay, uint32_t count,
+                                        uint32_t *done);
 
 /* ----------------------------------------------------------------------- */
 /* State                                                                   */
@@ -444,6 +452,21 @@ uint8_t SWD_TransferBlockRead(uint32_t request, uint8_t *out,
     }
 
     header = swd_make_header(request);
+    if ((swd_fast_d == 0u) && (count != 0u)) {
+        uint32_t n = 0u;
+        ack = SWD_ReadBlock_GPIO_ASM(header, out, swd_cfglr_out,
+                                     swd_cfglr_in, swd_fast_d, count, &n);
+        out += n * 4u;
+        i = n;
+        if (ack == DAP_TRANSFER_OK) {
+            *done = i;
+            return ack;
+        }
+        if ((ack != DAP_TRANSFER_WAIT) && (ack != DAP_TRANSFER_FAULT)) {
+            *done = i;
+            return ack;
+        }
+    }
     swd_ensure_drive();
     while (i < count) {
         uint32_t v = 0u;
@@ -482,6 +505,21 @@ uint8_t SWD_TransferBlockWrite(uint32_t request, const uint8_t *in,
     }
 
     header = swd_make_header(request);
+    if ((swd_fast_d == 0u) && (count != 0u)) {
+        uint32_t n = 0u;
+        ack = SWD_WriteBlock_GPIO_ASM(header, in, swd_cfglr_out,
+                                      swd_cfglr_in, swd_fast_d, count, &n);
+        in += n * 4u;
+        i = n;
+        if (ack == DAP_TRANSFER_OK) {
+            *done = i;
+            return ack;
+        }
+        if ((ack != DAP_TRANSFER_WAIT) && (ack != DAP_TRANSFER_FAULT)) {
+            *done = i;
+            return ack;
+        }
+    }
     swd_ensure_drive();
     while (i < count) {
         uint32_t v = (uint32_t)in[0] |

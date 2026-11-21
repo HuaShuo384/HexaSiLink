@@ -72,6 +72,15 @@
 .endr
 .endm
 
+/* End a frame and reclaim the line without returning (block loop). */
+.macro END_TURN_FRAME
+    sw      t2, BSHR_OS(t0)
+    DLY
+    sw      t3, BSHR_OS(t0)
+    DLY
+    START_DRIVE
+.endm
+
 /* Top-speed header: s0 is already zero, so the half-bit delay branches are
  * pure overhead. */
 .macro SEND_HEADER_FAST
@@ -578,3 +587,233 @@ SWD_WriteData32_ASM:
     addi    sp, sp, 16
     ret
     .size   SWD_WriteData32_ASM, . - SWD_WriteData32_ASM
+
+/*==============================================================================
+ * Top-speed block helpers.  One call runs the whole block, so the GPIO
+ * constants, header, CFGLR images and line state are set up once per block
+ * instead of once per word.
+ *============================================================================*/
+    .option push
+    .option norvc
+
+/* uint8_t SWD_ReadBlock_GPIO_ASM(uint32_t header, uint8_t *out,
+ *                               uint32_t cfglr_out, uint32_t cfglr_in,
+ *                               uint32_t half_delay, uint32_t count,
+ *                               uint32_t *done)
+ *   a0=header, a1=out, a2/a3=CFGLR, a4=delay, a5=count, a6=done pointer
+ */
+    .text
+    .align  2
+    .globl  SWD_ReadBlock_GPIO_ASM
+    .type   SWD_ReadBlock_GPIO_ASM, @function
+
+SWD_ReadBlock_GPIO_ASM:
+    addi    sp, sp, -32
+    sw      s0, 0(sp)
+    sw      s1, 4(sp)
+    sw      s2, 8(sp)
+    sw      s3, 12(sp)
+    sw      s4, 16(sp)
+    sw      s5, 20(sp)
+    mv      s0, a4
+    mv      s1, a1
+    mv      s2, a5
+    mv      s3, a0
+    mv      s4, a6
+    li      s5, 0
+
+    li      t0, GPIOA_BASE
+    li      t1, GPIOB_BASE
+    li      t2, SWCLK_LOW_MASK
+    li      t3, SWCLK_HIGH_MASK
+    li      t4, SWDO_LOW_MASK
+    li      a4, 0x80000000
+    beqz    s2, .Lrb_ok_end
+
+.Lrb_loop:
+    mv      a0, s3
+    SEND_HEADER_FAST
+    START_TURNAROUND
+
+    READ_ACK_BIT 6, 1
+    READ_ACK_BIT 5, 2
+    READ_ACK_BIT 4, 4
+
+    li      a5, 1
+    beq     a0, a5, .Lrb_ack_ok
+    li      a5, 2
+    beq     a0, a5, .Lrb_ack_wait
+    li      a5, 4
+    beq     a0, a5, .Lrb_ack_wait
+    j       .Lrb_ack_error
+
+.Lrb_ack_ok:
+    mv      t6, x0
+    mv      a7, x0
+    READ_FAST_BODY
+
+    srli    a5, a5, SWDI_SHIFT
+    andi    a5, a5, 1
+    srli    a7, a7, 31
+    xor     a5, a5, a7
+    andi    a5, a5, 1
+    bnez    a5, .Lrb_parity_err
+
+    sb      t6, 0(s1)
+    srli    a5, t6, 8
+    sb      a5, 1(s1)
+    srli    a5, t6, 16
+    sb      a5, 2(s1)
+    srli    a5, t6, 24
+    sb      a5, 3(s1)
+    addi    s1, s1, 4
+    addi    s5, s5, 1
+
+    END_TURN_FRAME
+    addi    s2, s2, -1
+    bnez    s2, .Lrb_loop
+    j       .Lrb_ok_end
+
+.Lrb_parity_err:
+    li      a0, 8
+    END_TURN_FRAME
+    j       .Lrb_finish
+
+.Lrb_ack_wait:
+    END_TURN_FRAME
+    j       .Lrb_finish
+
+.Lrb_ack_error:
+.rept 33
+    sw      t2, BSHR_OS(t0)
+    DLY
+    sw      t3, BSHR_OS(t0)
+    DLY
+.endr
+    END_TURN_FRAME
+    j       .Lrb_finish
+
+.Lrb_ok_end:
+    li      a0, 1
+
+.Lrb_finish:
+    sw      s5, 0(s4)
+    lw      s0, 0(sp)
+    lw      s1, 4(sp)
+    lw      s2, 8(sp)
+    lw      s3, 12(sp)
+    lw      s4, 16(sp)
+    lw      s5, 20(sp)
+    addi    sp, sp, 32
+    ret
+    .size   SWD_ReadBlock_GPIO_ASM, . - SWD_ReadBlock_GPIO_ASM
+
+/* uint8_t SWD_WriteBlock_GPIO_ASM(uint32_t header, const uint8_t *in,
+ *                                uint32_t cfglr_out, uint32_t cfglr_in,
+ *                                uint32_t half_delay, uint32_t count,
+ *                                uint32_t *done)
+ */
+    .text
+    .align  2
+    .globl  SWD_WriteBlock_GPIO_ASM
+    .type   SWD_WriteBlock_GPIO_ASM, @function
+
+SWD_WriteBlock_GPIO_ASM:
+    addi    sp, sp, -32
+    sw      s0, 0(sp)
+    sw      s1, 4(sp)
+    sw      s2, 8(sp)
+    sw      s3, 12(sp)
+    sw      s4, 16(sp)
+    sw      s5, 20(sp)
+    mv      s0, a4
+    mv      s1, a1
+    mv      s2, a5
+    mv      s3, a0
+    mv      s4, a6
+    li      s5, 0
+
+    li      t0, GPIOA_BASE
+    li      t1, GPIOB_BASE
+    li      t2, SWCLK_LOW_MASK
+    li      t3, SWCLK_HIGH_MASK
+    li      t4, SWDO_LOW_MASK
+    li      a4, 0x80000000
+    beqz    s2, .Lwb_ok_end
+
+.Lwb_loop:
+    lbu     t6, 0(s1)
+    lbu     a5, 1(s1)
+    slli    a5, a5, 8
+    or      t6, t6, a5
+    lbu     a5, 2(s1)
+    slli    a5, a5, 16
+    or      t6, t6, a5
+    lbu     a5, 3(s1)
+    slli    a5, a5, 24
+    or      t6, t6, a5
+
+    mv      a1, t6
+    mv      a0, s3
+    SEND_HEADER_FAST
+    START_TURNAROUND
+
+    READ_ACK_BIT_W 6, 1, 0
+    READ_ACK_BIT_W 5, 2, 1
+    READ_ACK_BIT_W 4, 4, 2
+
+    li      a5, 1
+    beq     a0, a5, .Lwb_ack_ok
+    li      a5, 2
+    beq     a0, a5, .Lwb_ack_wait
+    li      a5, 4
+    beq     a0, a5, .Lwb_ack_wait
+    j       .Lwb_ack_error
+
+.Lwb_ack_ok:
+    mv      t6, a1
+    sw      t2, BSHR_OS(t0)
+    DLY
+    sw      t3, BSHR_OS(t0)
+    DLY
+    START_DRIVE
+    WRITE_DATA_BLOCK 1
+
+    srli    a5, t4, 16
+    sw      a5, BSHR_OS(t0)             /* leave SWDIO driven high */
+    addi    s1, s1, 4
+    addi    s5, s5, 1
+    addi    s2, s2, -1
+    bnez    s2, .Lwb_loop
+    j       .Lwb_ok_end
+
+.Lwb_ack_wait:
+    END_TURN_FRAME
+    j       .Lwb_finish
+
+.Lwb_ack_error:
+.rept 33
+    sw      t2, BSHR_OS(t0)
+    DLY
+    sw      t3, BSHR_OS(t0)
+    DLY
+.endr
+    END_TURN_FRAME
+    j       .Lwb_finish
+
+.Lwb_ok_end:
+    li      a0, 1
+
+.Lwb_finish:
+    sw      s5, 0(s4)
+    lw      s0, 0(sp)
+    lw      s1, 4(sp)
+    lw      s2, 8(sp)
+    lw      s3, 12(sp)
+    lw      s4, 16(sp)
+    lw      s5, 20(sp)
+    addi    sp, sp, 32
+    ret
+    .size   SWD_WriteBlock_GPIO_ASM, . - SWD_WriteBlock_GPIO_ASM
+
+    .option pop
