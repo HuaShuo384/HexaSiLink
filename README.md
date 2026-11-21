@@ -4,7 +4,7 @@
 
 基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 216 MHz**（12 MHz HSE × 18），USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
 
-当前版本 **v1.3.4**（`DAP_Info` 上报 `1.3.4`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
+当前版本 **v1.3.7**（`DAP_Info` 上报 `1.3.7`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
 
 ## 实测性能
 
@@ -23,11 +23,11 @@
 
 ＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
 
-注：v1.3.4 把数据采样保守窗口默认设为 0 ms：读数据从第一帧起就用 0 NOP，ACK 始终保留 6 NOP。H743 上 24 / 48 / 96 MHz 复位建连和 96 MHz 读写均通过；实测 ACK 降到 5 NOP 就会在 96M 复位阶段出现 `ACK=3`/无 ACK，6 NOP 是当前下限。表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，v1.3.4 稳态路径相同但尚未在 GD32 上复测。
+注：v1.3.7 删除了数据采样保守窗口（读数据从第一帧起 0 NOP），并把 `DAP_TransferBlock` 的读写循环放进 SWD 引擎内部，写 parity 折进 ACK 采样等待；ACK 始终保持 6 NOP，实测降到 5 NOP 会在 96M 建连阶段出现 `ACK=3`/无 ACK。尝试过 ACK 高电平采样，但持续块读会出错，已回退。表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，v1.3.7 尚未在 GD32 上复测。
 
 **STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 起 ACK 保留 6 NOP 采样裕量，v1.3.4 数据窗口默认关闭，24 MHz 仍需重新上板验证，未验证前建议 12 MHz。
 
-**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.4 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，24/48/96 MHz 各连续 10/10 通过。96 MHz 请求（64 KiB）：OpenOCD 0.12 写 1452 / 读 1085 KiB/s，4 KiB ×100 轮读 1094 / 写 1439 KiB/s，8 轮 64 KiB 图案校验通过；24 MHz 请求：pyOCD 写 1.40 MiB/s / 读 787 KiB/s（best）。12 MHz 请求：pyOCD 写 929 / 读 602 KiB/s。Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
+**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.7 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，96 MHz 连续 10/10 通过。96 MHz 请求（64 KiB）：OpenOCD 0.12 写 1615 / 读 1151 KiB/s，4 KiB ×100 轮读 1160 / 写 1602 KiB/s，8 轮 64 KiB 图案校验通过；4/8/16 B 小块校验也通过。24 MHz 请求：pyOCD 写 1.43 MiB/s / 读 799 KiB/s（best）。12 MHz 请求：pyOCD 写 949 / 读 609 KiB/s；4 MHz 请求：OpenOCD 写 320 / 读 303 KiB/s。Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
 
 ## 特性
 
