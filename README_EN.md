@@ -25,6 +25,8 @@ Same target and tool, against the old firmware (v1.1.0, 192 MHz, SPI engine; pyO
 
 **STM32F103C6T6 (4 KiB RAM block)**: at a 12 MHz request, pyOCD reports 930 / 699 KiB/s write/read and OpenOCD 952 / 805 KiB/s, with pattern verification passing. That board returns `ACK=3` at a 24 MHz request, so 12 MHz is the recommended tier for the F103C6.
 
+**STM32H743 (64 KiB AXI SRAM block, 0x24000000)**: at a 12 MHz request, pyOCD reports 958 / 627 KiB/s write/read and OpenOCD 968 / 784 KiB/s, with 64 KiB pattern verification passing. That board cannot discover cores at a 24 MHz request, so 12 MHz is the recommended tier for the H743.
+
 ## Features
 
 - **SWD**: standard CMSIS-DAP v2 transfers, block transfers, SWJ sequences; GPIO assembly engine, stable at 24 MHz and above

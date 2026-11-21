@@ -25,6 +25,8 @@
 
 **STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过；该板 24 MHz 请求会在 ACK 阶段返回 `ACK=3`，建议 F103C6 用 12 MHz 请求。
 
+**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：12 MHz 请求下 pyOCD 写 958 / 读 627 KiB/s，OpenOCD 写 968 / 读 784 KiB/s，64 KiB 图案校验通过；该板 24 MHz 请求无法发现核心，建议 H743 用 12 MHz 请求。
+
 ## 特性
 
 - **SWD**：标准 CMSIS-DAP v2 传输、块传输、SWJ 序列，GPIO 汇编引擎，24 MHz 及以上请求稳定
