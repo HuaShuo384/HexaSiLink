@@ -72,6 +72,20 @@
 .endr
 .endm
 
+/* Top-speed header: s0 is already zero, so the half-bit delay branches are
+ * pure overhead. */
+.macro SEND_HEADER_FAST
+.rept 8
+    andi    a5, a0, 1
+    slli    a5, a5, 4
+    srl     a5, t4, a5
+    or      a5, a5, t2
+    sw      a5, BSHR_OS(t0)
+    srli    a0, a0, 1
+    sw      t3, BSHR_OS(t0)
+.endr
+.endm
+
 /*
  * One turnaround clock: latch high, drop the clock, release the PA7 pad, hand
  * the line to the target, then raise the clock.  a3 = CFGLR image with PA7 as
@@ -298,7 +312,12 @@ SWD_Read_GPIO_ASM:
     li      t4, SWDO_LOW_MASK
     li      a4, 0x80000000
 
+    beqz    s0, .Lr_hdr_fast
     SEND_HEADER
+    j       .Lr_hdr_done
+.Lr_hdr_fast:
+    SEND_HEADER_FAST
+.Lr_hdr_done:
     START_TURNAROUND
 
     READ_ACK_BIT 6, 1
@@ -376,7 +395,12 @@ SWD_Write_GPIO_ASM:
     li      t4, SWDO_LOW_MASK
     li      a4, 0x80000000
 
+    beqz    s0, .Lw_hdr_fast
     SEND_HEADER
+    j       .Lw_hdr_done
+.Lw_hdr_fast:
+    SEND_HEADER_FAST
+.Lw_hdr_done:
     START_TURNAROUND
 
     READ_ACK_BIT_W 6, 1, 0
