@@ -92,7 +92,7 @@ static uint32_t swd_header_nib = 0xFFFFFFFFu;
 static uint8_t  swd_header_byte;
 
 /* The fast read loop has two sampling points: margin 0 for steady state,
- * margin 6 for the first 200 ms after a clock change / line reset / target
+ * margin 6 for the first 50 ms after a clock change / line reset / target
  * reset.  The margin is only needed while the target's DP is waking up. */
 volatile uint8_t swd_safe_read;
 static uint16_t swd_safe_until;
@@ -100,7 +100,7 @@ static uint8_t  swd_safe_active;
 
 static inline void swd_arm_safe_window(void)
 {
-    swd_safe_until = (uint16_t)(TIM2->CNT + 20000u);   /* 200 ms at 100 kHz */
+    swd_safe_until = (uint16_t)(TIM2->CNT + 5000u);    /* 50 ms at 100 kHz */
     swd_safe_active = 1u;
 }
 

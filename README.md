@@ -4,7 +4,7 @@
 
 基于 **CH32V305GBU6**（RISC-V RV32IMAC，**超频至 216 MHz**（12 MHz HSE × 18），USBHS 480 Mbps）的 DAPLink 调试工具，软件核心采用 **CherryDAP框架**（DAP+CherryUSB+CherryRB）高速协议栈：**SWD 默认帧由 GPIO 汇编引擎产生**（数据相零延时循环，低速档走带延时的 C 路径），同时支持 JTAG 调试与一路 CDC 虚拟串口，WinUSB 免驱，Keil / pyOCD / OpenOCD 直接识别。
 
-当前版本 **v1.3.2**（`DAP_Info` 上报 `1.3.2`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
+当前版本 **v1.3.3**（`DAP_Info` 上报 `1.3.3`），VID:PID = `0x0D28:0x0204`。固件分区：`0x0000-0x3FFF` Bootloader（U 盘升级），`0x4000` 镜像头，`0x4100` 应用。
 
 ## 实测性能
 
@@ -23,11 +23,11 @@
 
 ＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
 
-注：v1.3.2 把复位建连所需的 6 NOP 采样裕量限制在“换档 / 线复位 / 目标复位”后的 200 ms 安全窗口内，窗口结束后快速读回到 0 NOP。稳态读速恢复至 v1.3.0 水平，只有建连后的前 200 ms 使用保守采样；表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，v1.3.2 稳态路径相同但尚未在 GD32 上复测。
+注：v1.3.3 把复位建连的保守采样窗口从 200 ms 缩短到 50 ms：换档 / 线复位 / 目标复位后的 50 ms 内数据采样用 6 NOP，之后回到 0 NOP；ACK 始终保留 6 NOP。H743 上 24 / 48 / 96 MHz 复位建连连续通过。表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，v1.3.3 稳态路径相同但尚未在 GD32 上复测。
 
-**STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 修复了快速读采样点，v1.3.2 的安全窗口覆盖复位建连，24 MHz 仍需重新上板验证，未验证前建议 12 MHz。
+**STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 起 ACK 保留 6 NOP 采样裕量，v1.3.3 的数据保守窗口为 50 ms，24 MHz 仍需重新上板验证，未验证前建议 12 MHz。
 
-**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.2 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，24 MHz 连续 10/10 次通过。24 MHz 请求（64 KiB）：pyOCD 写 1.40 MiB/s / 读 788 KiB/s（best），OpenOCD 0.12 写 1452 / 读 1075 KiB/s；8 轮 64 KiB 图案校验通过，安全窗口中途切到 0 NOP 未产生读写错误。12 MHz 请求：pyOCD 写 929 / 读 602 KiB/s。稳态读速恢复至 v1.3.0 水平；Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
+**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.3 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，24 MHz 连续 20/20、48/96 MHz 各 10/10 通过。24 MHz 请求（64 KiB）：pyOCD 写 1.40 MiB/s / 读 787 KiB/s（best），OpenOCD 0.12 写 1461 / 读 1076 KiB/s；4 KiB ×100 轮 OpenOCD 读 1084 / 写 1438 KiB/s；8 轮 64 KiB 图案校验通过。12 MHz 请求：pyOCD 写 929 / 读 602 KiB/s。Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
 
 ## 特性
 

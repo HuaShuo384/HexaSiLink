@@ -138,7 +138,7 @@
 
 /*
  * 32 data bits + parity.  margin=0 is the steady-state sampling point;
- * margin=1 adds six NOPs and is used only for the first 200 ms after a
+ * margin=1 adds six NOPs and is used only for the first 50 ms after a
  * clock change / line reset / target reset, while the target DP wakes up.
  */
 .macro READ_FAST_BODY, margin
