@@ -171,29 +171,41 @@
     ret
 .endm
 
-/* 32 data bits + parity at the steady-state sampling point. */
-.macro READ_FAST_BODY
-.rept 32
+/* One pipelined read bit: sample the current bit, then fold the previous
+ * bit during the low phase.  prev is the raw sample from the previous
+ * iteration; cur receives the new sample. */
+.macro PIPE_READ_BIT, prev, cur
     sw      t2, BSHR_OS(t0)
-    lw      a5, INDR_OS(t0)
-    nop
-    nop
-    nop
-    sw      t3, BSHR_OS(t0)
-    srli    a5, a5, SWDI_SHIFT
-    andi    a5, a5, 1
-    slli    a5, a5, 31
+    lw      \cur, INDR_OS(t0)
+    slli    \prev, \prev, 25
+    and     \prev, \prev, a4
     srli    t6, t6, 1
-    or      t6, t6, a5
-    add     a7, a7, a5
-.endr
+    sw      t3, BSHR_OS(t0)
+    or      t6, t6, \prev
+    add     a7, a7, \prev
+    nop
+    nop
+.endm
 
+/* 32 data bits + parity, software-pipelined at the steady-state sampling
+ * point: the previous bit is folded while the current bit is low. */
+.macro READ_FAST_BODY
     sw      t2, BSHR_OS(t0)
     lw      a5, INDR_OS(t0)
     nop
     nop
     nop
     sw      t3, BSHR_OS(t0)
+    nop
+    nop
+    nop
+    nop
+.rept 15
+    PIPE_READ_BIT a5, a6
+    PIPE_READ_BIT a6, a5
+.endr
+    PIPE_READ_BIT a5, a6              /* data bit 31 */
+    PIPE_READ_BIT a6, a5              /* parity bit */
 .endm
 
 /* mode 0 = delayed clock, 1 = top speed */
