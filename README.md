@@ -60,7 +60,7 @@ python tools/probe_flash.py --merged
 ```
 
 ### 3. 日常升级（U 盘，不需要 WCH-LinkE）
-运行 `python tools/dfu_enter.py`（或双击 `build/bl_enter.exe`），等 **HSDAP** 盘出现，把 `build/app.bin` 拖进去，约 1 s 后自动跳回 DAP。详见"固件升级"。
+运行 `python tools/dfu_enter.py`（或双击 `build/bl_enter.exe`），等 **HexaSiLink** 盘出现，把 `build/app.bin` 拖进去，约 1 s 后自动跳回 DAP。详见"固件升级"。
 
 ### 4. 上板自检（可选）
 ```
@@ -76,7 +76,7 @@ Bootloader 挂在下面三种情况：应用 CRC 校验失败、看门狗复位�
 `0x82` 主动请求。**没有硬件短接入口**，只能由运行中的应用通过 USB 下发指令。
 
 1. 确认应用正在运行且 USB 已枚举（蓝色 STA 灯亮）
-2. 运行 `python tools/dfu_enter.py`，或双击 `build/bl_enter.exe`；等卷标为 **HSDAP** 的 U 盘出现（ACT 慢闪）
+2. 运行 `python tools/dfu_enter.py`，或双击 `build/bl_enter.exe`；等卷标为 **HexaSiLink** 的 U 盘出现（ACT 慢闪）
 3. 把 `build/app.bin`（就是 `Application/build/CH32V305HSDAP.bin`，自带头部）拖进盘里；校验通过后自动跳回 DAP
 4. 盘中 `INFO.TXT` 显示序列号、Bootloader/固件版本和 CRC 校验结果
 

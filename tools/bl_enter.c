@@ -189,7 +189,7 @@ static BOOL find_volume(WCHAR *out, DWORD cch)
     for (WCHAR *p = drives; *p; p += wcslen(p) + 1) {
         WCHAR label[64];
         if (GetVolumeInformationW(p, label, ARRAYSIZE(label), NULL, NULL, NULL, NULL, 0) &&
-            _wcsicmp(label, L"HSDAP") == 0) {
+            _wcsicmp(label, L"HexaSiLink") == 0) {
             wcsncpy(out, p, cch - 1);
             out[cch - 1] = L'\0';
             return TRUE;
@@ -269,7 +269,7 @@ int main(int argc, char **argv)
             printf("[+] 已进入 Bootloader（0D28:0205）\n");
             for (int k = 0; k < 20; k++) {          /* U 盘最多再等 5 s */
                 if (find_volume(vol, ARRAYSIZE(vol))) {
-                    printf("[+] HSDAP 盘已出现：%ls\n", vol);
+                    printf("[+] HexaSiLink 盘已出现：%ls\n", vol);
                     break;
                 }
                 Sleep(250);

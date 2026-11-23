@@ -60,7 +60,7 @@ python tools/probe_flash.py --merged
 ```
 
 ### 3. Routine upgrade (U-disk, no WCH-LinkE)
-Run `python tools/dfu_enter.py` (or double-click `build/bl_enter.exe`), wait for the **HSDAP** drive, then drag `build/app.bin` onto it; the probe reboots into the DAP about 1 s later. See "Firmware Upgrade" for details.
+Run `python tools/dfu_enter.py` (or double-click `build/bl_enter.exe`), wait for the **HexaSiLink** drive, then drag `build/app.bin` onto it; the probe reboots into the DAP about 1 s later. See "Firmware Upgrade" for details.
 
 ### 4. On-board self-test (optional)
 ```
@@ -76,7 +76,7 @@ application requests it via vendor command `0x82`. There is **no hardware strap*
 the running application over USB.
 
 1. Make sure the application is running and enumerated (blue STA LED on)
-2. Run `python tools/dfu_enter.py`, or double-click `build/bl_enter.exe`; wait for the drive labelled **HSDAP** (ACT blinks slowly)
+2. Run `python tools/dfu_enter.py`, or double-click `build/bl_enter.exe`; wait for the drive labelled **HexaSiLink** (ACT blinks slowly)
 3. Drag `build/app.bin` onto the drive; the probe reboots into the DAP about 1 s after the transfer finishes
 4. `INFO.TXT` on the drive shows the serial number, bootloader/firmware versions and CRC status
 
