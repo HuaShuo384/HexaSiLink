@@ -187,6 +187,8 @@ def main(argv=None):
                     help="目标 RAM 地址（默认 0x20001000，会被覆盖）")
     ap.add_argument("--max-clock", type=lambda s: int(s, 0), default=96000000,
                     help="档位扫描上限（Hz）")
+    ap.add_argument("--diag", action="store_true",
+                    help="只读 SWD 引擎诊断串（vendor 0x88），不连目标")
     args = ap.parse_args(argv)
     if args.block % 4 or not 4 <= args.block <= 4000:
         print("--block 需为 4 的倍数且 ≤ 4000")
@@ -201,6 +203,9 @@ def main(argv=None):
     try:
         print("vendor : %s" % d.info(0x01).decode(errors="replace"))
         print("firmware: %s" % d.info(0x09).decode(errors="replace"))
+        if args.diag:
+            print("diag   : %r" % dap_usb.swd_diag(d))
+            return 0
         print("clock  : %d Hz" % args.clock)
 
         port = d.cmd([0x02, 0x01])[1]

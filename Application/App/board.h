@@ -29,6 +29,12 @@
 void board_init(void);
 
 /**
+ * @brief  探针串号（固定 8 字符："0000" + UID 的 20 位 Base32）。
+ * @return 指向静态字符串的指针，生命周期为整个程序。
+ */
+const char *board_serial(void);
+
+/**
  * @brief  驱动目标复位线（PC2 -> NMOS 栅极，高电平拉低目标 NRST）。
  * @param  assert  非 0 = 按住复位；0 = 释放。
  */

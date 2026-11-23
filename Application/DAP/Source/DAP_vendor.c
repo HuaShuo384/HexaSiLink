@@ -40,6 +40,9 @@ volatile uint8_t g_dap_enter_dfu = 0u;
 extern void    swd_tune_set(uint8_t flags);
 extern uint8_t swd_tune_get(void);
 
+/* App/SW_DP_GPIO.c：0x88 SWD_DIAG 的诊断文本（正常返回 NULL） */
+extern const char *swd_diag_string(void);
+
 
 //**************************************************************************************************
 /**
@@ -75,6 +78,7 @@ file to the MDK-ARM project under the file group Configuration.
   | `CDC_STATS`   | `ID_DAP_Vendor0` (0x80) | 1 字节 | 见下 |
   | `CDC_STATS_RST` | `ID_DAP_Vendor1` (0x81) | 1 字节 | 1 字节（仅 ID） |
   | `ENTER_DFU`  | `ID_DAP_Vendor2` (0x82) | 1 字节（0xA5） | 2 字节（ID + 1），随后设备复位进 U 盘模式 |
+  | `SWD_DIAG`   | `ID_DAP_Vendor8` (0x88) | 1 字节 | 2 + N 字节：ID、长度 N、N 字节文本；正常 N = 0 |
 
   `CDC_STATS` 的响应（42 字节，小端）：
 
@@ -201,6 +205,24 @@ uint32_t DAP_ProcessVendorCommand(const uint8_t *request, uint8_t *response) {
     case ID_DAP_Vendor5: {       // SWD_TUNE_GET（0x85）：[0x85] -> [0x85][flags]
       *response++ = swd_tune_get();
       num++;
+      break;
+    }
+
+    case ID_DAP_Vendor8: {       // SWD_DIAG（0x88）：[0x88] -> [0x88][len][文本]
+      const char *s = swd_diag_string();
+      uint8_t n = 0u, i;
+
+      if (s != 0) {
+        while (s[n] != '\0' && n < 120u) {
+          n++;
+        }
+      }
+      *response++ = n;
+      num++;
+      for (i = 0u; i < n; i++) {
+        *response++ = (uint8_t)s[i];
+        num++;
+      }
       break;
     }
     case ID_DAP_Vendor9:  break;

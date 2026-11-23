@@ -87,3 +87,9 @@ def read_cdc_stats(d):
 
 def reset_cdc_stats(d):
     d.cmd([0x81], min_len=1)          # 固件只回命令 ID，1 字节
+
+
+def swd_diag(d):
+    """vendor 0x88：SWD 引擎诊断串；正常为空串。"""
+    r = d.cmd([0x88], min_len=2)
+    return r[2:2 + r[1]].decode(errors="replace")

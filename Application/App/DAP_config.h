@@ -226,39 +226,28 @@ __STATIC_INLINE uint8_t DAP_GetProductString(char *str)
     return (uint8_t)(n + 1U);
 }
 
-/**
- * @brief  探针串号的取值来源。
- * @return 诊断字符串；一切正常时返回 NULL，此时串号回退为 "0000HS01"。
- *
- * Probe serial number.  App/SW_DP_GPIO.c also exposes a fault reporter on this
- * channel: when the SPI SWD engine has actually stalled, or when a receive
- * phase sampled a line that should have been idle, the string becomes
- * "STG=xx STATR=xxxx CTLR1=xxxx PH=x PF=n" instead.  It is dormant while
- * everything is healthy, so probe identity is unaffected in normal use.
- * Returns NULL while everything is healthy. */
-extern const char *swd_diag_string(void);
+/** @brief 探针串号（App/board.c 实现，固定 8 字符）。 */
+extern const char *board_serial(void);
 
 /**
  * @brief  探针串号字符串。
  * @param  str  输出缓冲。
  * @return 写入的字节数（含结尾 '\0'）。
- * @note   正常返回固定串 "0000HS01"；只有 SWD 引擎故障时才改报诊断串，
- *         见 swd_diag_string()。
+ * @note   固定 8 字符 "0000" + UID 的 20 位 Base32，前 4 个 0 保留给
+ *         pyOCD 的 Mbed board ID。SWD 引擎诊断串已移到 vendor 命令
+ *         0x88（DAP_vendor.c），不再占用串号通道。
  */
 __STATIC_INLINE uint8_t DAP_GetSerNumString(char *str)
 {
-    const char *s = swd_diag_string();
+    const char *s = board_serial();
+    uint8_t n = 0;
 
-    if (s == 0) {
-        s = "0000HS01";
+    while (s[n] != '\0') {
+        str[n] = s[n];
+        n++;
     }
-
-    {
-        uint8_t n = 0;
-        while (s[n] != '\0') { str[n] = s[n]; n++; }
-        str[n] = '\0';
-        return (uint8_t)(n + 1U);
-    }
+    str[n] = '\0';
+    return (uint8_t)(n + 1U);
 }
 
 /** @brief 目标器件厂商串：本探针一律不报告（TARGET_FIXED == 0）。 @param str 未使用。 @return 恒为 0。 */

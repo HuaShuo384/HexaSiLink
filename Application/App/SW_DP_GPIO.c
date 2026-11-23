@@ -953,6 +953,7 @@ uint8_t swd_tune_get(void)
     return 0u;
 }
 
+/* GPIO 引擎暂无故障串可报；vendor 0x88 会回空串。 */
 const char *swd_diag_string(void)
 {
     return 0;

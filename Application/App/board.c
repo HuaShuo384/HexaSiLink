@@ -13,6 +13,41 @@
 
 #include "DAP_config.h"
 
+/* 探针串号：固定 8 字符 = "0000" + UID 的 20 位 Base32。
+ * 前 4 个 0 是 pyOCD 的 Mbed board ID 保留位（0000 = 通用固件，见
+ * dap_main.c 的串号说明）；后 4 位由 96 位 UID 的 FNV-1a 低 20 位编码，
+ * 字符表去掉 I/L/O/U，打印和口读时不易混淆。 */
+static char s_serial[9];
+
+static void board_serial_init(void)
+{
+    static const char b32[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    const uint8_t *uid = (const uint8_t *)0x1FFFF7E8u;
+    uint32_t h = 2166136261u;
+    uint32_t v;
+    int i;
+
+    for (i = 0; i < 12; i++) {
+        h ^= uid[i];
+        h *= 16777619u;
+    }
+    v = h & 0xFFFFFu;                   /* 20 bit -> 4 x 5 bit */
+    s_serial[0] = '0';
+    s_serial[1] = '0';
+    s_serial[2] = '0';
+    s_serial[3] = '0';
+    s_serial[4] = b32[(v >> 15) & 0x1Fu];
+    s_serial[5] = b32[(v >> 10) & 0x1Fu];
+    s_serial[6] = b32[(v >> 5) & 0x1Fu];
+    s_serial[7] = b32[v & 0x1Fu];
+    s_serial[8] = '\0';
+}
+
+const char *board_serial(void)
+{
+    return s_serial;
+}
+
 /** @name GPIO 半字节（4 位）配置字
  *  CH32V30x 的 CFGLR 管 PA0..PA7、CFGHR 管 PA8..PA15，每位脚占 4 bit。
  *  @{ */
@@ -31,6 +66,7 @@ void board_init(void)
 {
     NVIC_PriorityGroupConfig(NVIC_PriorityGroup_2);
     Delay_Init();
+    board_serial_init();
 
     /* Clear the reset cause so the next reset is unambiguous.  The flags used
      * to be captured at boot and published through DAP_Info(9) while the SWD
