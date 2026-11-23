@@ -686,8 +686,8 @@ void PORT_JTAG_SETUP(void)
 {
     uint32_t c;
 
-    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOC,
-                           ENABLE);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA | RCC_APB2Periph_GPIOB |
+                           RCC_APB2Periph_GPIOC, ENABLE);
 
     /* PA4 TDO input pull-up, PA5 TCK output, PA7 TMS output. */
     c = GPIOA->CFGLR;
@@ -706,6 +706,11 @@ void PORT_JTAG_SETUP(void)
                  | ((uint32_t)GPIO_MODE_OUT_PP << (PIN_TDI_BIT * 4));
     GPIOC->BSHR = (1U << PIN_TDI_BIT);
 
+    /* PB10 (CFGHR) = 1T45 direction; TMS is always probe -> target.
+     * Preload the latch high before enabling the output. */
+    GPIOB->BSHR = (1U << PIN_SWDIR_BIT);
+    GPIOB->CFGHR = (GPIOB->CFGHR & ~(0xFu << SWDIR_CFG_SHIFT))
+                 | ((uint32_t)GPIO_MODE_OUT_PP << SWDIR_CFG_SHIFT);
     swd_dir_drive();
     swd_line_drive_state = 1u;
 }
