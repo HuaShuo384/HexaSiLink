@@ -29,10 +29,6 @@
 /** @brief BKP_DR1 魔术字：应用请求"下次复位进 DFU" */
 #define BL_BKP_MAGIC            0x0721u
 
-/** @brief TDI / PC3 上电对地短接检测（见 main.c: strap_low） */
-#define BL_STRAP_PORT           GPIOC
-#define BL_STRAP_BIT            3u
-
 /** @brief USBHS CONTROL 寄存器（偏移 0x0）。不走 SPL 的 ch32v30x_usb.h：
  *  该头与 CherryUSB 的 usb_def.h 都会定义 USB_PID_* 宏，同一编译单元里会告警。 */
 #define BL_USB_CTRL_REG         (*(volatile uint32_t *)0x40023400u)

@@ -3,14 +3,16 @@
  * @brief   Bootloader 入口：上电判定 -> 跳应用 或 挂 U 盘等升级。
  *
  * 停在 Bootloader 的条件（任一成立）：
- *   1. TDI / PC3 上电对地短接（服务模式，连续 16 ms 低电平）
- *   2. BKP_DR1 = 0x0721（应用发 0x82 命令请求升级）
- *   3. 看门狗复位（应用跑飞的安全网）
- *   4. 0x4000 处的镜像头或 CRC32 校验不通过
+ *   1. BKP_DR1 = 0x0721（应用发 0x82 命令请求升级）
+ *   2. 看门狗复位（应用跑飞的安全网）
+ *   3. 0x4000 处的镜像头或 CRC32 校验不通过
+ *
+ * 没有硬件短接入口：应用必须通过 USB vendor 0x82 主动请求，或由
+ * 看门狗/校验失败进入。完全跑死且 USB 无枚举时只能靠 WCH-LinkE 救砖。
  *
  * 升级流程：拖入 HSDAP DFU 镜像 -> 每 2 KB 块擦 8 页写 8 页 -> 头部长度覆盖
  * 的块全部到齐且 CRC 匹配 -> 停 1 s 等主机把剩余写命令发完 -> 软复位。
- * 复位后头部校验通过就跳 0x4100；跳线还插着的话会重新进 DFU，属预期。
+ * 复位后头部校验通过就跳 0x4100。
  */
 
 #include "ch32v30x.h"
@@ -24,8 +26,6 @@
 #include "usbd_msc.h"
 
 #define NIB_OUT_PP   0x3u
-#define NIB_IN_FLOAT 0x4u
-#define NIB_IN_PU    0x8u
 
 void usb_msc_init(void);
 
@@ -33,7 +33,7 @@ void usb_msc_init(void);
 static uint32_t s_ms;
 
 /* 启动判定记录：现场判断"为什么进了 DFU"用（OpenOCD 直接读这几个字）。
- * [0]=BKP_DR1 原值  [1]=RSTSCKR 原值  [2]=strap 命中/USB 已初始化
+ * [0]=BKP_DR1 原值  [1]=RSTSCKR 原值  [2]=USB 已初始化
  * [3]=应用校验通过  [4]=降频后的 RCC->CFGR0  [5]=RCC->CFGR2 */
 volatile uint32_t g_bl_boot_dbg[6];
 
@@ -41,41 +41,6 @@ volatile uint32_t g_bl_boot_dbg[6];
 /* 复位原因 / 服务模式                                                 */
 /* ------------------------------------------------------------------ */
 
-static int strap_low(void)
-{
-    int i;
-    int lows = 0;
-    uint16_t dbg;
-
-    /* PC3 / TDI 上拉输入；PA6（SWDIO 回读）也上拉，用来排除误触发：
-     * 接着**未上电**的目标板时，目标输入脚的 ESD 二极管会把 TDI 钳在 ~0.6 V，
-     * 读起来也是低电平。此时 SWDIO 同样被钳低，用它把这种情况排除掉。
-     * 接的是上电目标时 SWDIO 有目标侧上拉，读高，不影响手动短接。
-     *
-     * CH32V30x 的 GPIO 与 STM32F1 同构：输入模式下 CNF=10 时，**由上拉/下拉
-     * 由 ODR 选择**（ODR=1 上拉）。只写 CFGLR 不置 ODR 实际是下拉，
-     * PC3 会被拉低、PA6 也恒低，短接检测因此永远失效。 */
-    GPIOC->BSHR = (1u << BL_STRAP_BIT);
-    GPIOA->BSHR = (1u << 6);
-    GPIOC->CFGLR = (GPIOC->CFGLR & ~(0xFu << 12)) | (NIB_IN_PU << 12);
-    GPIOA->CFGLR = (GPIOA->CFGLR & ~(0xFu << 24)) | (NIB_IN_PU << 24);
-    Delay_Us(200);
-
-    for (i = 0; i < 8; i++) {
-        if (GPIOC->INDR & (1u << BL_STRAP_BIT)) {
-            break;                          /* 任一次为高：没短接 */
-        }
-        lows++;
-        Delay_Ms(2);
-    }
-
-    /* 诊断：BKP_DR2 = PA6 电平<<15 | 判定<<8 | 低电平次数。复位后仍可读。 */
-    dbg = (uint16_t)((((GPIOA->INDR >> 6) & 1u) << 15) |
-                     ((lows == 8 ? 1u : 0u) << 8) | (uint32_t)lows);
-    BKP_WriteBackupRegister(BKP_DR2, dbg);
-
-    return (lows == 8) && ((GPIOA->INDR & (1u << 6)) != 0u);
-}
 
 static int forced_service(void)
 {
@@ -154,10 +119,6 @@ static void jump_to_app(void)
     NVIC_ClearPendingIRQ(USBHS_IRQn);       /* 别把残留的 pending 带进应用的 USB 初始化 */
     SysTick->CTLR = 0;
 
-    /* 把检测脚还原成复位默认的浮空输入，后面由应用自己配置 */
-    GPIOC->CFGLR = (GPIOC->CFGLR & ~(0xFu << 12)) | (NIB_IN_FLOAT << 12);
-    GPIOA->CFGLR = (GPIOA->CFGLR & ~(0xFu << 24)) | (NIB_IN_FLOAT << 24);
-
     NVIC_EnableIRQ(Software_IRQn);
     NVIC_SetPendingIRQ(Software_IRQn);
 
@@ -195,10 +156,6 @@ int main(void)
     board_init_min();
 
     service = forced_service();
-    if (strap_low()) {
-        service = 1;
-        g_bl_boot_dbg[2] = 1;
-    }
     if (app_valid()) {
         g_bl_boot_dbg[3] = 1;
     }
@@ -207,7 +164,7 @@ int main(void)
         jump_to_app();
     }
 
-    /* 服务模式：挂 U 盘。PC3 保持输入上拉，不再驱动。 */
+    /* 服务模式：挂 U 盘。 */
     vfat_init();
     usb_msc_init();
     g_bl_boot_dbg[2] |= 0x100u;

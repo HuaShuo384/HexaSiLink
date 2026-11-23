@@ -36,7 +36,7 @@ Note: v1.3.11 precomputes the first write bit during the `START_DRIVE` DIR settl
 - **CDC serial bridge**: USART + DMA, up to 12 Mbps, 4 KB ring buffer queue + backpressure, lossless for continuous large transfers
 - **Hardware/software reset**: nRESET pin / host `AIRCR` write / `DAP_ResetTarget` 0x0A
 - **Indicators**: STA ready (blue LED, on when USB enumeration completes), ACT activity (green LED, blinks during data traffic)
-- **U-disk upgrade**: short TDI to GND at power-up to enter the bootloader, then drag the image onto the drive — no WCH-LinkE needed
+- **U-disk upgrade**: the application enters the bootloader via USB vendor command 0x82 (`tools/dfu_enter.py` or `build/bl_enter.exe`), then drag the image onto the drive; no WCH-LinkE for routine updates (only for recovery)
 
 ## Quick Start
 
@@ -60,7 +60,7 @@ python tools/probe_flash.py --merged
 ```
 
 ### 3. Routine upgrade (U-disk, no WCH-LinkE)
-Short TDI to GND at power-up (or run `python tools/dfu_enter.py`), drag `build/app.bin` onto the **HSDAP** drive; the probe reboots into the DAP about 1 s later. See "Firmware Upgrade" for details.
+Run `python tools/dfu_enter.py` (or double-click `build/bl_enter.exe`), wait for the **HSDAP** drive, then drag `build/app.bin` onto it; the probe reboots into the DAP about 1 s later. See "Firmware Upgrade" for details.
 
 ### 4. On-board self-test (optional)
 ```
@@ -71,16 +71,20 @@ python tools/cdc_test.py --echo --baud 13500000      # CDC: 13.5 Mbps 1 MiB loop
 
 ## Firmware Upgrade (U-Disk)
 
-The bootloader runs when **TDI/PC3 is shorted to GND at power-up**, when the application's CRC check
-fails, or when the application requests it via vendor command `0x82`. Shorting while running does nothing
-(the strap is sampled once, after reset).
+The bootloader runs when the application's CRC check fails, when a watchdog reset occurs, or when the
+application requests it via vendor command `0x82`. There is **no hardware strap**: entry is only through
+the running application over USB.
 
-1. Power off, jumper **CN1.7 (TDI) ↔ CN1.6 (GND)**. If a target is attached and SWDIO is pulled low
-   (typically an unpowered target clamping TDI through its input protection diode), the strap is ignored —
-   unplug the target cable first
-2. Plug in USB, wait for the drive labelled **HSDAP** (ACT blinks slowly), then remove the jumper
+1. Make sure the application is running and enumerated (blue STA LED on)
+2. Run `python tools/dfu_enter.py`, or double-click `build/bl_enter.exe`; wait for the drive labelled **HSDAP** (ACT blinks slowly)
 3. Drag `build/app.bin` onto the drive; the probe reboots into the DAP about 1 s after the transfer finishes
 4. `INFO.TXT` on the drive shows the serial number, bootloader/firmware versions and CRC status
+
+If the application has stopped and neither the watchdog nor the CRC check triggers, the 0x82 command
+cannot be sent; recovery requires WCH-LinkE and `python tools/probe_flash.py --merged`.
+
+> **Note**: the bootloader cannot update itself over the U-disk. Moving from the old firmware (with the
+> TDI strap) to this version requires a one-time WCH-LinkE flash of the merged image (below).
 
 First migration or recovery (full image including the bootloader):
 
@@ -105,7 +109,7 @@ Schematic / PCB: [OSHWHub project](https://oshwhub.com/huashuo0804/project_xwfgm
 ```
 CH32V305GBU6/
 ├── App/              Main firmware code: SWD/JTAG engines, DAP config & descriptors, CDC bridge, LEDs, board init
-├── Bootloader/       U-disk upgrade: FAT12 volume, image check/jump, TDI service mode
+├── Bootloader/       U-disk upgrade: FAT12 volume, image check/jump, USB service mode
 ├── DAP/              CherryDAP / DAPLink core (Include + Source are compiled, Reference is for reference only)
 ├── CherryUSB/        USB protocol stack: core + CDC class + CH32 USBHS port
 ├── CherryRB/         Ring buffers (one each for CDC TX/RX)

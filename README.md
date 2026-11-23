@@ -36,7 +36,7 @@
 - **CDC 串口桥**：USART + DMA 搬运 ，最高支持 12 Mbps，4 KB 环形缓冲队列 + 背压，连续大包无损
 - **软硬件复位**：nRESET 引脚 / 主机写 `AIRCR` / `DAP_ResetTarget` 0x0A
 - **指示灯**：STA 就绪（蓝色 LED ，当 USB 正常枚举完成时亮起）、ACT 活动（绿色 LED ，有数据交互时闪烁）
-- **U 盘升级**：TDI 短接 GND 上电进入 Bootloader，拖入镜像即可升级，不再需要 WCH-LinkE
+- **U 盘升级**：应用通过 USB vendor 0x82 主动进入 Bootloader（`tools/dfu_enter.py` 或 `build/bl_enter.exe`），拖入镜像即可升级；日常升级不需要 WCH-LinkE，救砖才需要
 
 ## 快速开始
 
@@ -60,7 +60,7 @@ python tools/probe_flash.py --merged
 ```
 
 ### 3. 日常升级（U 盘，不需要 WCH-LinkE）
-TDI↔GND 短接上电（或运行 `python tools/dfu_enter.py`），把 `build/app.bin` 拖进 **HSDAP** 盘，约 1 s 后自动跳回 DAP。详见"固件升级"。
+运行 `python tools/dfu_enter.py`（或双击 `build/bl_enter.exe`），等 **HSDAP** 盘出现，把 `build/app.bin` 拖进去，约 1 s 后自动跳回 DAP。详见"固件升级"。
 
 ### 4. 上板自检（可选）
 ```
@@ -72,19 +72,17 @@ python tools/cdc_test.py --echo --baud 13500000      # CDC：13.5 Mbps 1 MiB 回
 
 ## 固件升级（U 盘）
 
-Bootloader 挂在下面三种情况：**TDI/PC3 对地短接上电**、应用 CRC 校验失败、应用通过
-vendor 命令 `0x82` 主动请求。运行中短接不会触发（只在复位后采样一次）。
+Bootloader 挂在下面三种情况：应用 CRC 校验失败、看门狗复位、应用通过 vendor 命令
+`0x82` 主动请求。**没有硬件短接入口**，只能由运行中的应用通过 USB 下发指令。
 
-1. 断电，用跳线短接 **CN1.7（TDI）↔ CN1.6（GND）**。若接着目标板且 SWDIO 被拉低
-   （典型是目标没上电，输入保护二极管把 TDI 也钳在低电平），这次短接不生效，
-   先拔掉目标排线即可
-2. 插 USB，等卷标为 **HSDAP** 的 U 盘出现（ACT 慢闪），松开跳线
+1. 确认应用正在运行且 USB 已枚举（蓝色 STA 灯亮）
+2. 运行 `python tools/dfu_enter.py`，或双击 `build/bl_enter.exe`；等卷标为 **HSDAP** 的 U 盘出现（ACT 慢闪）
 3. 把 `build/app.bin`（就是 `Application/build/CH32V305HSDAP.bin`，自带头部）拖进盘里；校验通过后自动跳回 DAP
 4. 盘中 `INFO.TXT` 显示序列号、Bootloader/固件版本和 CRC 校验结果
 
-短接后没进 DFU 时：先确认 SWDIO 没有被调试器/目标拉低（BL 会拒绝），
-再读 **BKP_DR2**（`0x40006C08`）：bit15 = SWDIO 电平，bit8 = 判定，
-低 8 位 = TDI 连续低电平次数（`0x8108` 表示识别成功）。
+如果应用已停止运行且看门狗/CRC 都没触发，USB 指令发不进去，只能用 WCH-LinkE + `probe_flash.py --merged` 救砖。
+
+> **注意**：Bootloader 不能用 U 盘自更新。从旧版（带 TDI 短接入口）升级到本版本，需要一次 WCH-LinkE 烧录合并镜像（见下）。
 
 首次迁移或救砖（合并镜像，含 Bootloader，一次烧录）：
 
@@ -111,14 +109,14 @@ python tools/probe_flash.py              # build/app.bin 写到 0x4000
 CH32V305GBU6/
 ├── Application/      应用工程（MRS 工程名 Application，链接 0x4100）
 │   └── App/ DAP/ CherryUSB/ CherryRB/ User/ Ld/   固件代码 + DAP 核心 + USB 栈 + 链接脚本
-├── Bootloader/       BL 工程（链接 0x0000）：FAT12 卷、镜像校验/跳转、TDI 服务模式
+├── Bootloader/       BL 工程（链接 0x0000）：FAT12 卷、镜像校验/跳转、USB 服务模式
 ├── Library/          共享库（MRS 链接文件夹引用）
 │   ├── CH32V30x 外设库：Core/ Debug/ Peripheral/ Startup/ System/
 │   └── CherryUSB：common/ core/ port/ class/{cdc,msc}
 ├── build/            顶层构建产物：bl.bin / app.bin / merged.bin(.hex)
 ├── Makefile          顶层：make app / bl / merged
 ├── build.cmd / build.ps1      一键构建合并固件（双击即可）
-├── tools/            fw.py / probe_flash.py / dfu_enter.py + swd_test / jtag_test / cdc_test
+├── tools/            fw.py / probe_flash.py / dfu_enter.py / bl_enter + swd_test / jtag_test / cdc_test
 └── README.md / README_EN.md / LICENSE
 ```
 
