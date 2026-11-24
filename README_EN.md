@@ -119,7 +119,12 @@ CH32V305GBU6/
 
 ## License
 
-The project's own code is released under **LGPL-3.0** ([LICENSE](LICENSE)).
+The project's own code is released under **Apache-2.0**, Copyright 2026 HexaSilicon. See [LICENSE](LICENSE) for the full text.
+
+> Before v1.3.12 this was LGPL-3.0. The change to Apache-2.0 is possible because every
+> third-party component below is already Apache-2.0 (the WCH peripheral library is under
+> WCH's own terms), so the whole distribution no longer carries LGPL's combined-work and
+> relinking obligations. Each component keeps its original copyright and license notice.
 
 Referenced open-source frameworks retain their original licenses:
 
