@@ -19,12 +19,6 @@
 | CDC 串口，13.5 Mbps（USART1 上限） | — | **1.28 MiB/s = 线速 99.5%，1 MiB ×3 回环零丢字节** |
 | JTAG，请求时钟最高 11 MHz | 实测 TCK ≈ 4.2 MHz（随接线变化），F103 上 AP 读 460 / 写 435 KB/s | — |
 
-同一目标、同一工具下对比旧固件（v1.1.0，192 MHz，SPI 引擎；pyOCD，16 KiB）：24 MHz 读 722 → **976**、写 892 → **1260** KiB/s；12 MHz 读 550 → **698**、写 648 → **959**；4 MHz 读 214 → **280**、写 227 → **316**。
-
-**STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 起 ACK 保留 6 NOP 采样裕量，v1.3.4 数据窗口默认关闭，24 MHz 仍需重新上板验证，未验证前建议 12 MHz。
-
-**STM32H743（64 KiB AXI SRAM 块，0x24000000）**：v1.3.11 下 24 / 48 / 96 MHz 请求均可从复位直接 `reset halt`，各连续 10/10 通过。96 MHz 请求（64 KiB）：OpenOCD 0.12 写 1795 / 读 1348 KiB/s，4 KiB ×100 轮读 1356 / 写 1761 KiB/s，8 轮 64 KiB 图案校验通过；512B 与 4/8/16 B 小块校验也通过。24 MHz 请求：pyOCD 写 1.54 MiB/s / 读 876 KiB/s（best）。12 MHz 请求：pyOCD 写 945 / 读 605 KiB/s；4 MHz 请求：OpenOCD 写 320 / 读 303 KiB/s。Keil 的 Max Clock 在连接前固定，24 MHz 可直接烧录。
-
 ## 特性
 
 - **SWD**：标准 CMSIS-DAP v2 传输、块传输、SWJ 序列，GPIO 汇编引擎，24 MHz 及以上请求稳定
@@ -77,8 +71,6 @@ Bootloader 挂在下面三种情况：应用 CRC 校验失败、看门狗复位�
 4. 盘中 `INFO.TXT` 显示序列号、Bootloader/固件版本和 CRC 校验结果
 
 如果应用已停止运行且看门狗/CRC 都没触发，USB 指令发不进去，只能用 WCH-LinkE + `probe_flash.py --merged` 救砖。
-
-> **注意**：Bootloader 不能用 U 盘自更新。从旧版（带 TDI 短接入口）升级到本版本，需要一次 WCH-LinkE 烧录合并镜像（见下）。
 
 首次迁移或救砖（合并镜像，含 Bootloader，一次烧录）：
 

@@ -19,12 +19,6 @@ Current version **v1.3.12** (`DAP_Info` reports `1.3.12`), VID:PID = `0x0D28:0x0
 | CDC serial, 13.5 Mbps (USART1 limit) | — | **1.28 MiB/s = 99.5% of line rate, 1 MiB x3 loopback with zero byte loss** |
 | JTAG, request clock up to 11 MHz | measured TCK ≈ 4.2 MHz (varies with wiring), AP read 460 / write 435 KB/s on F103 | — |
 
-Same target and tool, against the old firmware (v1.1.0, 192 MHz, SPI engine; pyOCD, 16 KiB): 24 MHz read 722 → **976**, write 892 → **1260** KiB/s; 12 MHz read 550 → **698**, write 648 → **959**; 4 MHz read 214 → **280**, write 227 → **316**.
-
-**STM32F103C6T6 (4 KiB RAM block)**: at a 12 MHz request, pyOCD reports 930 / 699 KiB/s write/read and OpenOCD 952 / 805 KiB/s, with pattern verification passing. On v1.3.0 a 24 MHz request returned `ACK=3`; since v1.3.1 the ACK keeps its 6-NOP sampling margin, and v1.3.4 disables the data window by default, but 24 MHz still needs re-validation on hardware. Until then, 12 MHz remains the recommended tier.
-
-**STM32H743 (64 KiB AXI SRAM block, 0x24000000)**: on v1.3.11, 24 / 48 / 96 MHz requests can all `reset halt` directly from reset, each passing 10/10. At 96 MHz (64 KiB): OpenOCD 0.12 1795 KiB/s write / 1348 KiB/s read, 4 KiB x100 read 1356 / write 1761 KiB/s, 8 rounds of 64 KiB pattern verification pass, and 512 B plus 4/8/16 B blocks also verify; at 24 MHz: pyOCD 1.54 MiB/s write / 876 KiB/s read (best). At 12 MHz: pyOCD 945 / 605 KiB/s; at 4 MHz: OpenOCD 320 / 303 KiB/s. Keil's Max Clock is fixed before connect, and 24 MHz can flash directly.
-
 ## Features
 
 - **SWD**: standard CMSIS-DAP v2 transfers, block transfers, SWJ sequences; GPIO assembly engine, stable at 24 MHz and above
@@ -78,9 +72,6 @@ the running application over USB.
 
 If the application has stopped and neither the watchdog nor the CRC check triggers, the 0x82 command
 cannot be sent; recovery requires WCH-LinkE and `python tools/probe_flash.py --merged`.
-
-> **Note**: the bootloader cannot update itself over the U-disk. Moving from the old firmware (with the
-> TDI strap) to this version requires a one-time WCH-LinkE flash of the merged image (below).
 
 First migration or recovery (full image including the bootloader):
 
