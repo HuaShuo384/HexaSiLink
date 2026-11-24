@@ -76,6 +76,29 @@ static volatile uint32_t s_stat_tx_blocked = 0u;  /* 因环满而暂缓重挂 OU
 static volatile uint32_t s_stat_tx_isr     = 0u;  /* TX 完成中断进入次数 */
 static volatile uint32_t s_stat_rearm      = 0u;  /* 成功重挂 CDC OUT 的次数 */
 static volatile uint32_t s_stat_bad_nbytes = 0u;  /* OUT 回调里 nbytes 超过一个 MPS 的次数（正常恒 0）*/
+static volatile uint32_t s_stat_rx_noise   = 0u;  /* 被判为线路噪声而丢弃的字节（见 UART_RX_NOISE_FILTER） */
+/** @} */
+
+/** @name 线路噪声闸门
+ *  @{ */
+/* 症状（2026-11 现场）：目标未接时用手指碰 RXD(PA8)，ACT 灯闪一下。
+ *
+ * 机理：PA8 悬空时只有芯片内部上拉（30~50 kΩ）。手指/工频/ESD 注入的
+ * 干扰把线拉低，USART 把它当成起始位，收下一个 0x00；这一帧的停止位
+ * 仍然是低电平 -> 硬件置 **FE（帧错误）**，常常同时置 **NE（噪声）**。
+ * 假字节进环 -> CDC IN -> led_activity()，于是"碰一下就闪"。
+ *
+ * 判据：真实串口字节的停止位必然是**高**电平，FE 不会置位。所以
+ * "FE 或 NE 置位"就是硬件免费给的'这一批不是合法数据'的结论。
+ *
+ * 代价：DMA 只搬 DATAR，不搬错误标志，拿不到"每字节"的错误信息，
+ * 只能按批表决 —— 一批里只要出现过帧错误，整批丢弃。目标正常收发时
+ * 这一批是不会带 FE 的，因此不会误伤（目标接错波特率时确实会整批被
+ * 挡住，这是有意的：那种数据本来就是乱码）。
+ *
+ * 置 0 可整段关掉，用于对照实验（DAP vendor 0x80 的 rx_noise 会恒为 0）。
+ */
+#define UART_RX_NOISE_FILTER   1u
 /** @} */
 
 /** 一次交给 USB 控制器的上行最大字节数。
@@ -393,6 +416,35 @@ static void uart_set_baud(uint32_t baud)
 }
 
 /**
+ * @brief  清 USART1 的 FE / NE / ORE / PE（粘滞标志）。
+ * @note   这些标志在 STM32/CH32 上的清除条件是"**读 STATR 再读 DATAR**"。
+ *         RX 侧只有 DMA 在读 DATAR、没人读 STATR，所以标志一旦置位就会
+ *         一直挂着 —— 必须由 CPU 亲自走一遍这个序列。
+ *
+ *         读 DATAR 会顺手清掉 RXNE，可能把 DMA 还没搬走的那一个字节吃掉，
+ *         所以先把 RX DMA 停一下：停通道只清 EN 位，CNDTR 与 MADDR 都保持，
+ *         重新使能后从原位置继续数，这段时间里到达的字节由 RXNE 挂着，
+ *         通道一开就会被搬走 —— 停通道本身不丢字节。
+ *
+ *         唯一残留的代价：如果恰好在"读完 CNT、停通道"这几个周期里目标
+ *         发来了一个新字节，它会被这次 DATAR 读走（少一个字节）。这种
+ *         情况只会发生在本函数被调用的时刻，也就是刚刚确认有非法帧的时刻，
+ *         整条流本来就是坏的，可以接受。
+ */
+static void uart_rx_clear_errors(void)
+{
+    volatile uint32_t sr;
+    volatile uint32_t dr;
+
+    DMA_Cmd(UART_RX_DMA_CH, DISABLE);
+    sr = USART1->STATR;              /* 读 SR */
+    dr = USART1->DATAR;              /* 读 DR -> 清 FE/NE/ORE/PE */
+    (void)sr;
+    (void)dr;
+    DMA_Cmd(UART_RX_DMA_CH, ENABLE);
+}
+
+/**
  * @brief  把循环 DMA 里**新增**的字节搬进上行环（目标 -> 主机）。
  * @note   只从主循环调用（`uart_rx_poll()`）。
  *
@@ -448,6 +500,26 @@ static void uart_rx_drain(void)
      * 会在绕回时得到 61836 这种值 —— 我第一版就栽在这，直接把环写成了垃圾
      * （统计里 rx_drop 冲到 19 亿）。 */
     n = (uint32_t)((pos - s_rx_dma_pos) & (UART_RX_DMA_SIZE - 1u));
+
+#if (UART_RX_NOISE_FILTER != 0u)
+    /* ---- 线路噪声闸门（见文件上方 UART_RX_NOISE_FILTER 的说明） ----
+     *
+     * FE/NE 由硬件给出，含义是"这一批里至少有一帧不是合法 UART 帧"：
+     * 停止位没采到高电平（FE），或采样期间电平抖动（NE）。手指碰 RXD、
+     * 目标未接时的悬空拾噪，都属于这一类。
+     *
+     * 丢弃动作只有三条：不进环（因此不会发 USB、也不会点 ACT）、
+     * 不记 rx_total、把字节数记到 rx_noise（vendor 0x80 可读，用于验证
+     * 闸门是否真的在工作）。**读指针照常前进**，DMA 侧无需回退。
+     */
+    if ((USART1->STATR & (USART_FLAG_FE | USART_FLAG_NE)) != 0u) {
+        s_stat_rx_noise += n;
+        s_rx_dma_pos = (uint16_t)(((uint32_t)s_rx_dma_pos + n)
+                                  & (UART_RX_DMA_SIZE - 1u));
+        uart_rx_clear_errors();
+        return;
+    }
+#endif
 
     if ((uint32_t)s_rx_dma_pos + n <= UART_RX_DMA_SIZE) {
         wrote = chry_ringbuffer_write(&s_uart2usb, &s_rx_dma[s_rx_dma_pos], n);
@@ -737,6 +809,7 @@ void usb2uart_get_stats(struct usb2uart_stats *out)
     out->tx_isr       = s_stat_tx_isr;
     out->rearm        = s_stat_rearm;
     out->bad_nbytes   = s_stat_bad_nbytes;
+    out->rx_noise     = s_stat_rx_noise;
     out->rx_ring_size = (uint16_t)UART_RX_RING_SIZE;
     out->tx_ring_size = (uint16_t)UART_TX_RING_SIZE;
 }
@@ -756,6 +829,7 @@ void usb2uart_reset_stats(void)
     s_stat_tx_isr     = 0u;
     s_stat_rearm      = 0u;
     s_stat_bad_nbytes = 0u;
+    s_stat_rx_noise   = 0u;
     __enable_irq();
 }
 

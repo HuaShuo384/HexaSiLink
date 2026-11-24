@@ -90,6 +90,7 @@ struct usb2uart_stats {
     uint32_t tx_isr;        /**< TX 完成中断进入次数（背压恢复链路的"心跳"） */
     uint32_t rearm;         /**< 成功重挂 CDC OUT 的次数 */
     uint32_t bad_nbytes;    /**< OUT 回调里 nbytes > 一个 MPS 的次数（正常恒 0）*/
+    uint32_t rx_noise;      /**< 因 FE/NE（非法帧）被丢弃的字节：目标未接时手指碰 RXD、悬空拾噪都记在这里 */
     uint16_t rx_ring_size;  /**< 上行环容量 */
     uint16_t tx_ring_size;  /**< 下行环容量 */
 };

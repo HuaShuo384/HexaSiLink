@@ -72,8 +72,12 @@ def open_dap(read_size=4096):
 
 
 def read_cdc_stats(d):
-    """vendor 0x80：CDC 桥累计计数（见 DAP_vendor.c 命令表）。"""
-    r = d.cmd([0x80], min_len=42)
+    """vendor 0x80：CDC 桥累计计数（见 DAP_vendor.c 命令表）。
+
+    响应 46 字节；rx_noise 是 2026-11 追加在尾部的字段（旧的 42 字节
+    解析不受影响，只是读不到它）。
+    """
+    r = d.cmd([0x80], min_len=46)
     u32 = lambda off: struct.unpack_from("<I", r, off)[0]   # noqa: E731
     u16 = lambda off: struct.unpack_from("<H", r, off)[0]   # noqa: E731
     return {
@@ -81,7 +85,8 @@ def read_cdc_stats(d):
         "rx_drop": u32(10), "rx_lap": u32(14),
         "tx_drop": u32(18), "tx_blocked": u32(22),
         "tx_isr": u32(26), "rearm": u32(30), "bad_nbytes": u32(34),
-        "rx_ring": u16(38), "tx_ring": u16(40),
+        "rx_noise": u32(38),
+        "rx_ring": u16(42), "tx_ring": u16(44),
     }
 
 

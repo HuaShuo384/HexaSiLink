@@ -80,7 +80,7 @@ file to the MDK-ARM project under the file group Configuration.
   | `ENTER_DFU`  | `ID_DAP_Vendor2` (0x82) | 1 字节（0xA5） | 2 字节（ID + 1），随后设备复位进 U 盘模式 |
   | `SWD_DIAG`   | `ID_DAP_Vendor8` (0x88) | 1 字节 | 2 + N 字节：ID、长度 N、N 字节文本；正常 N = 0 |
 
-  `CDC_STATS` 的响应（42 字节，小端）：
+  `CDC_STATS` 的响应（46 字节，小端）：
 
       偏移  0  命令 ID (0x80)
             1  版本 = 1
@@ -93,10 +93,12 @@ file to the MDK-ARM project under the file group Configuration.
            26  tx_isr      u32   TX 完成中断次数
            30  rearm       u32   成功重挂 CDC OUT 的次数
            34  bad_nbytes  u32   OUT 回调字节数超过一个 MPS 的次数
-           38  rx_ring     u16
-           40  tx_ring     u16
+           38  rx_noise    u32   因 FE/NE（非法帧）被丢弃的噪声字节
+           42  rx_ring     u16
+           44  tx_ring     u16
 
-      共 42 字节。
+      共 46 字节。rx_noise 是 2026-11 追加的字段，加在尾部：
+      旧的 42 字节解析仍然成立，只是读不到这一项。
 
   为什么要暴露它：CDC 桥以前溢出是**静默的**（环形缓冲满就截断、返回值被丢），
   主机无法判断"发出去 1 MB 到底收全了没有"。有了这组计数，
@@ -136,6 +138,7 @@ uint32_t DAP_ProcessVendorCommand(const uint8_t *request, uint8_t *response) {
       PUT_U32(st.tx_isr);
       PUT_U32(st.rearm);
       PUT_U32(st.bad_nbytes);
+      PUT_U32(st.rx_noise);     /* 2026-11 追加：被 FE/NE 闸门丢掉的噪声字节 */
 
 #undef PUT_U32
 
