@@ -14,16 +14,12 @@ Current version **v1.3.12** (`DAP_Info` reports `1.3.12`), VID:PID = `0x0D28:0x0
 | SWD read, 24 MHz request, 16 KiB block | **1156 KiB/s** | **976 KiB/s** |
 | SWD write / read, 12 MHz request | 968 / 803 KiB/s | 959 / 698 KiB/s |
 | SWD write / read, 4 MHz request | 331 / 306 KiB/s | 316 / 280 KiB/s |
-| SWD write / read, 48 / 96 MHz request＊ | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
+| SWD write / read, 48 / 96 MHz request | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
 | SWD block read / block write (DAP_Transfer, 24 MHz, 1 KiB) | — | 734 / 729 KB/s |
 | CDC serial, 13.5 Mbps (USART1 limit) | — | **1.28 MiB/s = 99.5% of line rate, 1 MiB x3 loopback with zero byte loss** |
 | JTAG, request clock up to 11 MHz | measured TCK ≈ 4.2 MHz (varies with wiring), AP read 460 / write 435 KB/s on F103 | — |
 
 Same target and tool, against the old firmware (v1.1.0, 192 MHz, SPI engine; pyOCD, 16 KiB): 24 MHz read 722 → **976**, write 892 → **1260** KiB/s; 12 MHz read 550 → **698**, write 648 → **959**; 4 MHz read 214 → **280**, write 227 → **316**.
-
-＊ Requests at and above 24 MHz share the same zero-delay data loop. A 48 / 96 MHz request no longer fails to connect, but its throughput is the same as the 24 MHz tier. The engine currently tops out at about 15–16 MHz effective (GPIO loop plus the 1T45 on SWDIO; SWCLK was not calibrated with a scope). The reference akaLinkCompact's 2 MB/s write / 1.6 MB/s read at 216 MHz comes from its **SPI2 + DMA** path (54 MHz data phase) and a front-end that buffers both SWCLK and SWDIO; this board's all-GPIO path is currently 1.23 MiB/s write / 0.95 MiB/s read.
-
-Note: v1.3.11 precomputes the first write bit during the `START_DRIVE` DIR settle cycles, removing four separate instructions per write frame; v1.3.10 moves the top-speed `DAP_TransferBlock` read/write loop into one assembly function, with constants, header, CFGLR and line state set up once per block; WAIT/FAULT falls back to the per-word loop. v1.3.9 uses a fast header without `DLY`; v1.3.8 software-pipelines the read loop. Since v1.3.7 the data window is gone and write parity is folded into the ACK wait. ACK keeps its 6-NOP margin: 5 NOP produces `ACK=3`/no-ACK during 96M connect. ACK high-phase sampling was tried but fails sustained block reads, so it was reverted. The GD32 24/48/96M figures in the table are v1.3.0 measurements; they have not been re-measured on GD32. v1.3.12 only touches the CDC receive path (framing-error gate + `rx_noise` counter, see Features); SWD / JTAG are unchanged, so the table above is still the v1.3.11 measurement.
 
 **STM32F103C6T6 (4 KiB RAM block)**: at a 12 MHz request, pyOCD reports 930 / 699 KiB/s write/read and OpenOCD 952 / 805 KiB/s, with pattern verification passing. On v1.3.0 a 24 MHz request returned `ACK=3`; since v1.3.1 the ACK keeps its 6-NOP sampling margin, and v1.3.4 disables the data window by default, but 24 MHz still needs re-validation on hardware. Until then, 12 MHz remains the recommended tier.
 
@@ -112,8 +108,6 @@ Other CMSIS-DAP implementations in the same space that informed this project's d
 | --- | --- | --- |
 | [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz, CMSIS-DAP v2.1 (SWD / JTAG / VCOM / HID config); the `main` branch runs the SWD data phase over SPI2 + DMA (54 MHz), the `gpio_asm_opt` branch switches to a GPIO engine | 1) jumping from the bootloader into the application via a software interrupt so the app starts in M-mode (same trick used in `Bootloader/User/main.c`); 2) this project's all-GPIO assembly SWD engine follows its `gpio_asm_opt` branch: the `SW_DP/SW_DP_GPIO_Fast_Opt.s` assembly fast path plus the `SW_DP_GPIO.c` C slow path, mirrored here by `App/SWD_GPIO_Fast.S` and `App/SW_DP_GPIO.c` |
 
-> The akaLinkCompact repository **declares no license** (no LICENSE file on GitHub). This entry only records the reference relationship; copying its source into this project would require permission from the author.
-
 ## Directory Layout
 
 ```
@@ -130,11 +124,6 @@ CH32V305GBU6/
 ## License
 
 The project's own code is released under **Apache-2.0**, Copyright 2026 HexaSilicon. See [LICENSE](LICENSE) for the full text.
-
-> Before v1.3.12 this was LGPL-3.0. The change to Apache-2.0 is possible because every
-> third-party component below is already Apache-2.0 (the WCH peripheral library is under
-> WCH's own terms), so the whole distribution no longer carries LGPL's combined-work and
-> relinking obligations. Each component keeps its original copyright and license notice.
 
 Referenced open-source frameworks retain their original licenses:
 

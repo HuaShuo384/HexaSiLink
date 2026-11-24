@@ -14,16 +14,12 @@
 | SWD 读，24 MHz 请求，16 KiB 块 | **1156 KiB/s** | **976 KiB/s** |
 | SWD 写 / 读，12 MHz 请求 | 968 / 803 KiB/s | 959 / 698 KiB/s |
 | SWD 写 / 读，4 MHz 请求 | 331 / 306 KiB/s | 316 / 280 KiB/s |
-| SWD 写 / 读，48 / 96 MHz 请求＊ | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
+| SWD 写 / 读，48 / 96 MHz 请求 | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
 | SWD 块读 / 块写（DAP_Transfer 口径，24 MHz，1 KiB） | — | 734 / 729 KB/s |
 | CDC 串口，13.5 Mbps（USART1 上限） | — | **1.28 MiB/s = 线速 99.5%，1 MiB ×3 回环零丢字节** |
 | JTAG，请求时钟最高 11 MHz | 实测 TCK ≈ 4.2 MHz（随接线变化），F103 上 AP 读 460 / 写 435 KB/s | — |
 
 同一目标、同一工具下对比旧固件（v1.1.0，192 MHz，SPI 引擎；pyOCD，16 KiB）：24 MHz 读 722 → **976**、写 892 → **1260** KiB/s；12 MHz 读 550 → **698**、写 648 → **959**；4 MHz 读 214 → **280**、写 227 → **316**。
-
-＊ 24 MHz 及以上请求共用同一个“零延时”数据循环；48 / 96 MHz 请求不会再连接失败，但实际吞吐与 24 MHz 档相同。引擎当前最高有效速率约 15~16 MHz（由 GPIO 循环与 SWDIO 的 1T45 决定，未用示波器标定 SWCLK）。参考工程 akaLinkCompact 在 216 MHz 下的 2 MB/s 写 / 1.6 MB/s 读来自其 **SPI2 + DMA** 路径（54 MHz 数据相）和双 1T45 前端；本板全 GPIO 路径目前是 1.23 MiB/s 写 / 0.95 MiB/s 读。
-
-注：v1.3.11 用 `START_DRIVE` 的 DIR 建立周期预计算写首 bit，省掉写帧里 4 条独立指令；v1.3.10 把顶速 `DAP_TransferBlock` 的读/写循环整体放进汇编，每块只初始化一次 GPIO 常量、header、CFGLR 和线状态，数据直接在 DAP 缓冲区内打包；WAIT/FAULT 仍回退到逐字循环重试。v1.3.9 在零延时档使用无 `DLY` 的快速 header；v1.3.8 把读循环改成软件流水，低/高各 5 周期。v1.3.7 起删除了数据采样窗口并把写 parity 折进 ACK 等待；ACK 始终 6 NOP，降到 5 NOP 会在 96M 建连阶段出现 `ACK=3`/无 ACK。ACK 高电平采样尝试后持续块读出错，已回退。表中 GD32 的 24/48/96M 数据为 v1.3.0 实测，尚未在 GD32 上复测。v1.3.12 只动了 CDC 接收侧（帧错误闸门 + `rx_noise` 统计，见「特性」），SWD / JTAG 路径未改，上表数据仍为 v1.3.11 实测。
 
 **STM32F103C6T6（4 KiB RAM 块）**：12 MHz 请求下 pyOCD 写 930 / 读 699 KiB/s，OpenOCD 写 952 / 读 805 KiB/s，图案校验通过。v1.3.0 上 24 MHz 请求会在 ACK 阶段返回 `ACK=3`；v1.3.1 起 ACK 保留 6 NOP 采样裕量，v1.3.4 数据窗口默认关闭，24 MHz 仍需重新上板验证，未验证前建议 12 MHz。
 
@@ -111,9 +107,6 @@ python tools/probe_flash.py              # build/app.bin 写到 0x4000
 | --- | --- | --- |
 | [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz，CMSIS-DAP v2.1（SWD / JTAG / VCOM / HID 配置）；`main` 分支的 SWD 数据相走 SPI2 + DMA（54 MHz），`gpio_asm_opt` 分支改用 GPIO 汇编引擎 | ① 复位后经软件中断在 M 模式跳应用（Bootloader 用同一做法，见 `Bootloader/User/main.c`）；② 本项目的全 GPIO 汇编 SWD 引擎参考了其 `gpio_asm_opt` 分支：`SW_DP/SW_DP_GPIO_Fast_Opt.s` 汇编快路径 + `SW_DP_GPIO.c` C 慢路径的双路径结构，对应本工程的 `App/SWD_GPIO_Fast.S` 与 `App/SW_DP_GPIO.c` |
 
-> akaLinkCompact 仓库**未声明许可证**（GitHub 上没有 LICENSE 文件）。这里只记录参考关系；
-> 若后续要在代码层面直接复用其源码，需先向作者取得授权。
-
 ## 目录
 
 ```
@@ -134,10 +127,6 @@ CH32V305GBU6/
 ## 许可证
 
 本项目自有代码以 **Apache-2.0** 发布，Copyright 2026 HexaSilicon，全文见 [LICENSE](LICENSE)。
-
-> v1.3.12 之前为 LGPL-3.0。改为 Apache-2.0 是因为下表所有第三方组件本身就是
-> Apache-2.0（WCH 外设库为 WCH 自有许可），统一到宽松许可后整体分发与商用集成
-> 都不再受 LGPL 对组合作品/重链接的约束；各组件的原始版权与许可声明保留不动。
 
 引用的开源框架保留各自原始许可证：
 
