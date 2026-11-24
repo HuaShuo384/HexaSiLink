@@ -110,9 +110,9 @@ Other CMSIS-DAP implementations in the same space that informed this project's d
 
 | Project | Platform and approach | What it informed |
 | --- | --- | --- |
-| [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz, CMSIS-DAP v2.1 (SWD / JTAG / VCOM / HID config), SWD data phase over **SPI2 + DMA (54 MHz)**, dual 1T45 front end | 1) jumping from the bootloader into the application via a software interrupt so the app starts in M-mode (same trick used in `Bootloader/User/main.c`); 2) its 2 MB/s write / 1.6 MB/s read over SPI+DMA served as the performance baseline for this board's all-GPIO engine |
+| [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz, CMSIS-DAP v2.1 (SWD / JTAG / VCOM / HID config); the `main` branch runs the SWD data phase over SPI2 + DMA (54 MHz), the `gpio_asm_opt` branch switches to a GPIO engine | 1) jumping from the bootloader into the application via a software interrupt so the app starts in M-mode (same trick used in `Bootloader/User/main.c`); 2) this project's all-GPIO assembly SWD engine follows its `gpio_asm_opt` branch: the `SW_DP/SW_DP_GPIO_Fast_Opt.s` assembly fast path plus the `SW_DP_GPIO.c` C slow path, mirrored here by `App/SWD_GPIO_Fast.S` and `App/SW_DP_GPIO.c` |
 
-> The akaLinkCompact repository **declares no license**, so this project only references its approach and published numbers; no code was taken from it. The wording here can be revisited if upstream adds a license.
+> The akaLinkCompact repository **declares no license** (no LICENSE file on GitHub). This entry only records the reference relationship; copying its source into this project would require permission from the author.
 
 ## Directory Layout
 

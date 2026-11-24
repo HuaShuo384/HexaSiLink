@@ -109,10 +109,10 @@ python tools/probe_flash.py              # build/app.bin 写到 0x4000
 
 | 工程 | 平台与做法 | 参考点 |
 | --- | --- | --- |
-| [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz，CMSIS-DAP v2.1（SWD / JTAG / VCOM / HID 配置），SWD 数据相走 **SPI2 + DMA（54 MHz）**，双 1T45 前端 | ① 复位后经软件中断在 M 模式跳应用（Bootloader 用同一做法，见 `Bootloader/User/main.c`）；② 其 SPI+DMA 路径的 2 MB/s 写 / 1.6 MB/s 读作为本板全 GPIO 引擎的性能对标基线 |
+| [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz，CMSIS-DAP v2.1（SWD / JTAG / VCOM / HID 配置）；`main` 分支的 SWD 数据相走 SPI2 + DMA（54 MHz），`gpio_asm_opt` 分支改用 GPIO 汇编引擎 | ① 复位后经软件中断在 M 模式跳应用（Bootloader 用同一做法，见 `Bootloader/User/main.c`）；② 本项目的全 GPIO 汇编 SWD 引擎参考了其 `gpio_asm_opt` 分支：`SW_DP/SW_DP_GPIO_Fast_Opt.s` 汇编快路径 + `SW_DP_GPIO.c` C 慢路径的双路径结构，对应本工程的 `App/SWD_GPIO_Fast.S` 与 `App/SW_DP_GPIO.c` |
 
-> akaLinkCompact 仓库**未声明许可证**，因此本项目只把它作为思路与数据的参考，
-> 未引用其代码。若上游将来补上许可证，这里的措辞可以再调整。
+> akaLinkCompact 仓库**未声明许可证**（GitHub 上没有 LICENSE 文件）。这里只记录参考关系；
+> 若后续要在代码层面直接复用其源码，需先向作者取得授权。
 
 ## 目录
 
