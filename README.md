@@ -103,6 +103,17 @@ python tools/probe_flash.py              # build/app.bin 写到 0x4000
 
 原理图 / PCB 工程：[立创开源硬件平台](https://oshwhub.com/huashuo0804/project_xwfgmjhk)
 
+## 参考工程
+
+同领域的其他 CMSIS-DAP 实现，对本项目的思路与性能对标有参考价值：
+
+| 工程 | 平台与做法 | 参考点 |
+| --- | --- | --- |
+| [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz，CMSIS-DAP v2.1（SWD / JTAG / VCOM / HID 配置），SWD 数据相走 **SPI2 + DMA（54 MHz）**，双 1T45 前端 | ① 复位后经软件中断在 M 模式跳应用（Bootloader 用同一做法，见 `Bootloader/User/main.c`）；② 其 SPI+DMA 路径的 2 MB/s 写 / 1.6 MB/s 读作为本板全 GPIO 引擎的性能对标基线 |
+
+> akaLinkCompact 仓库**未声明许可证**，因此本项目只把它作为思路与数据的参考，
+> 未引用其代码。若上游将来补上许可证，这里的措辞可以再调整。
+
 ## 目录
 
 ```

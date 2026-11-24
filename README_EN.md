@@ -104,6 +104,16 @@ python tools/probe_flash.py              # build/app.bin at 0x4000
 
 Schematic / PCB: [OSHWHub project](https://oshwhub.com/huashuo0804/project_xwfgmjhk)
 
+## Related Projects
+
+Other CMSIS-DAP implementations in the same space that informed this project's design and performance targets:
+
+| Project | Platform and approach | What it informed |
+| --- | --- | --- |
+| [akaLinkCompact](https://github.com/akkako/akaLinkCompact) | CH32V30x @216 MHz, CMSIS-DAP v2.1 (SWD / JTAG / VCOM / HID config), SWD data phase over **SPI2 + DMA (54 MHz)**, dual 1T45 front end | 1) jumping from the bootloader into the application via a software interrupt so the app starts in M-mode (same trick used in `Bootloader/User/main.c`); 2) its 2 MB/s write / 1.6 MB/s read over SPI+DMA served as the performance baseline for this board's all-GPIO engine |
+
+> The akaLinkCompact repository **declares no license**, so this project only references its approach and published numbers; no code was taken from it. The wording here can be revisited if upstream adds a license.
+
 ## Directory Layout
 
 ```
