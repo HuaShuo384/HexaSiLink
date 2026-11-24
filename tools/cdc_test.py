@@ -104,6 +104,11 @@ def main(argv=None):
         for off in range(0, len(data), 4096):
             sp.write(data[off:off + 4096])
         sp.flush()
+        # 写入耗时必须在**回环等待之前**取：以前这里把下面的 echo 超时也算进
+        # "write"，短接线掉了的时候会把 1.3 MiB/s 报成 0.02 MiB/s，看起来
+        # 像固件降速，其实是等了 10 s 回环超时。
+        t_write = time.perf_counter()
+        write_dt = max(t_write - t0, 1e-9)
 
         recv_dt = None
         if args.echo:
@@ -114,15 +119,17 @@ def main(argv=None):
             stop.set()
             th.join(1.0)
 
-        t1 = time.perf_counter()
-        dt = max(t1 - t0, 1e-9)
-        print("write  : %.2f MiB/s（%.3f s）" % (len(data) / dt / 1048576, dt))
+        print("write  : %.2f MiB/s（%.3f s）"
+              % (len(data) / write_dt / 1048576, write_dt))
         bad = 0
         if args.echo:
             bad = sum(1 for a, b in zip(data[:len(received)], received) if a != b)
             print("read   : %d / %d B（%.3f s，%.2f MiB/s），错字节 %d"
                   % (len(received), len(data), recv_dt,
                      len(received) / recv_dt / 1048576, bad))
+            if len(received) < len(data):
+                print("提示   : 回环只回来 %d / %d B —— 先确认 TXD 与 RXD 是短接的"
+                      % (len(received), len(data)))
         sp.close()
 
         time.sleep(0.2)
