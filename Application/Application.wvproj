@@ -61,7 +61,7 @@
 				"usingCacheAccelerate": false,
 				"pre_script": "",
 				"pre_script_description": "",
-				"post_script": "python ../../tools/patch_image_header.py Application.elf",
+				"post_script": "python ../../tools/fw.py patch Application.elf",
 				"post_script_description": "",
 				"excludeResources": [
 					"${project}/Startup/startup_ch32v30x_D8.S",

@@ -39,7 +39,7 @@ MEMORY
 SECTIONS
 {
 
-	/* 256 B 镜像头：链接后由 tools/patch_image_header.py 回填长度/CRC/版本，
+	/* 256 B 镜像头：链接后由 tools/fw.py patch 回填长度/CRC/版本，
 	 * 使 app 的 ELF/hex/bin 本身覆盖 0x4000，单独烧应用即可被 BL 校验。 */
 	.image_header :
 	{

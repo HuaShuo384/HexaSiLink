@@ -8,22 +8,49 @@ Current version **v1.3.12** (`DAP_Info` reports `1.3.12`), VID:PID = `0x0D28:0x0
 
 ## Measured Performance
 
-| Item | OpenOCD 0.12.0-7 | pyOCD 0.44.1 |
+### SWD (20 MHz request)
+
+Single target, single direction 400 KiB, 4 KiB blocks (1024 x 32-bit), averaged over 100 rounds; host xPack OpenOCD 0.12.0+dev-02228.
+
+| Target | RAM read | RAM write | Chip erase | Chip program | Chip verify | Erase+program+verify |
+| --- | --- | --- | --- | --- | --- | --- |
+| STM32F407VET6<br>512 KB / 192 KB | 1.499 MB/s | **1.963 MB/s** | 113.6 KB/s<br>4.616 s | **140.0 KB/s**<br>3.745 s | 909.6 KB/s<br>0.576 s | 58.7 KB/s<br>8.937 s |
+| STM32F103C6T6<br>32 KB / 10 KB | **1.506 MB/s** | **1.969 MB/s** | 1390.2 KB/s<br>0.024 s | 30.6 KB/s<br>1.072 s | 929.1 KB/s<br>0.035 s | 29.0 KB/s<br>1.131 s |
+| GD32F303CCT6A<br>256 KB / 48 KB | 1.101 MB/s | 1.427 MB/s | 297.4 KB/s<br>0.881 s | 43.0 KB/s<br>6.091 s | 919.0 KB/s<br>0.285 s | 36.1 KB/s<br>7.257 s |
+| STM32H743ZIT6<br>2 MB / 1 MB | 1.365 MB/s | 1.812 MB/s | 484.9 KB/s<br>4.325 s | 139.6 KB/s<br>15.023 s | 741.8 KB/s<br>2.827 s | 94.6 KB/s<br>22.175 s |
+
+(Below each target name: Flash / RAM size. The second line of each write-side column is the elapsed time for that operation.)
+
+- **Best request frequency**: a 16 MHz request already runs in the zero-delay regime, where RAM read/write hit their maximum; the data phase then runs at 24 MHz with an effective data clock of 22.2 MHz, so higher requests buy essentially nothing.
+- **Speed shows up as link efficiency**: a high SWD request clock does not mean high throughput. Cheap probes on the market mostly run USB Full Speed instead of High Speed, with RAM writes around 0.1–0.5 MB/s and chip programming at 20–50 KB/s; HexaSiLink does 1.963 MB/s write and 140.0 KB/s programming, which together with the build cost is where the value comes from.
+
+### CDC virtual serial (13.5 Mbaud 8N1)
+
+| Test | Result | Notes |
 | --- | --- | --- |
-| SWD write, 24 MHz request, 16 KiB block | **1230 KiB/s** | **1260 KiB/s** |
-| SWD read, 24 MHz request, 16 KiB block | **1156 KiB/s** | **976 KiB/s** |
-| SWD write / read, 12 MHz request | 968 / 803 KiB/s | 959 / 698 KiB/s |
-| SWD write / read, 4 MHz request | 331 / 306 KiB/s | 316 / 280 KiB/s |
-| SWD write / read, 48 / 96 MHz request | 1230 / 1156 KiB/s | 1260 / 976 KiB/s |
-| SWD block read / block write (DAP_Transfer, 24 MHz, 1 KiB) | — | 734 / 729 KB/s |
-| CDC serial, 13.5 Mbps (USART1 limit) | — | **1.28 MiB/s = 99.5% of line rate, 1 MiB x3 loopback with zero byte loss** |
-| JTAG, request clock up to 11 MHz | measured TCK ≈ 4.2 MHz (varies with wiring), AP read 460 / write 435 KB/s on F103 | — |
+| Unidirectional TX | **1.348 MB/s** | 99.9% of line rate, 8 MiB continuous write |
+| Loopback throughput | **1.177 MB/s** | 87.2% of line rate, 4 KiB blocks written then read back, half-duplex round trip |
+| Latency p50 / p95 / p99 | 0.050 / 0.070 / 0.088 ms | 1-byte ping-pong, 5000 iterations, zero timeouts |
+| Integrity | **0 errors** | 32 MiB / 8192 blocks compared one by one |
+| Theoretical line rate | 1.350 MB/s | 13.5 Mbaud 8N1, set by the UART side, not the USB limit |
+
+Dual DMA + dual 4 KB ring buffers (USART1 TX/RX fully DMA-driven, the CPU only does bulk copies), zero-copy downstream (TX DMA points straight at the ring's linear region), USB backpressure (OUT is not re-armed when the ring holds less than one MPS, so the host sees NAK instead of silent data loss), and upstream submissions of up to 2048 B per CDC IN.
+
+### JTAG (STM32F103C6T6)
+
+JTAG is not specially optimized: slow but usable, not the selling point.
+
+| Max request clock | Measured TCK | AP throughput |
+| --- | --- | --- |
+| 11 MHz | ≈ 4.2 MHz | read 460 · write 435 KB/s |
+
+MB/s and KB/s values follow the units used on the open-source page.
 
 ## Features
 
-- **SWD**: standard CMSIS-DAP v2 transfers, block transfers, SWJ sequences; GPIO assembly engine, stable at 24 MHz and above
+- **SWD**: standard CMSIS-DAP v2 transfers, block transfers, SWJ sequences; GPIO assembly engine, zero-delay from a 16 MHz request, 1.963 MB/s write / 1.499 MB/s read at 20 MHz request
 - **JTAG**: scan chain, DP power-up, AP read/write, software reset; request clock up to 11 MHz
-- **CDC serial bridge**: USART + DMA, up to 13.5 Mbps (PCLK2/16; 1 MiB loopback at 1.27 MiB/s with zero bad bytes), 4 KB ring buffer queue + backpressure, lossless for continuous large transfers; the receive side drops whole batches that the USART flags as framing/noise errors (touching the unconnected RXD pin no longer blinks ACT), with the discarded count readable as `rx_noise` via `vendor 0x80`
+- **CDC serial bridge**: USART + DMA, up to 13.5 Mbps (PCLK2/16; 1.348 MB/s = 99.9% of line rate one way, 1.177 MB/s loopback, 32 MiB with zero bad bytes), dual 4 KB ring buffers + backpressure, lossless for continuous large transfers; the receive side drops whole batches that the USART flags as framing/noise errors (touching the unconnected RXD pin no longer blinks ACT), with the discarded count readable as `rx_noise` via `vendor 0x80`
 - **Hardware/software reset**: nRESET pin / host `AIRCR` write / `DAP_ResetTarget` 0x0A
 - **Indicators**: STA ready (blue LED, on when USB enumeration completes), ACT activity (green LED, blinks during data traffic)
 - **U-disk upgrade**: the application enters the bootloader via USB vendor command 0x82 (`tools/dfu_enter.py` or `build/bl_enter.exe`), then drag the image onto the drive; no WCH-LinkE for routine updates (only for recovery)
